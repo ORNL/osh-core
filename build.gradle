@@ -4,8 +4,10 @@ apply from: 'release.gradle'
 description = 'OSH Core Modules'
 
 
+def resolvedOshCoreVersion = oshCoreVersion
+
 allprojects  {
-  version = oshCoreVersion
+  version = resolvedOshCoreVersion
   
   // skip OSGI task on SWE library projects
   if (project.projectDir.getAbsolutePath().contains("lib-ogc")) {
@@ -17,7 +19,7 @@ allprojects  {
 // dependencies for inclusion in distribution
 dependencies {
   project.subprojects.each {
-    p -> implementation p
+    p -> implementation project(p.path)
   }
 }
 
@@ -63,7 +65,7 @@ task allJavadoc(type: Javadoc) {
           'net/opengis/**',
           'org/vast/**'
   classpath = files(configurations.runtimeClasspath)
-  destinationDir = file("${buildDir}/docs/javadoc")
+  destinationDir = layout.buildDirectory.dir('docs/javadoc').get().asFile
   title = "OpenSensorHub ${version} API"
   options.addBooleanOption('-frames', true)
 }
@@ -84,7 +86,7 @@ task releaseJavadoc {
     mkdir javadocDir
     copy {
       into javadocDir
-      from ("${buildDir}/docs/javadoc") {
+      from (layout.buildDirectory.dir('docs/javadoc')) {
         include '**/*'
       }
     }
