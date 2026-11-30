@@ -282,6 +282,7 @@ public class ModuleConfigJsonFile implements IModuleConfigRepository
                 String timetag = new SimpleDateFormat("yyyyMMddHHmmss").format(new Date());
                 File bakFile = new File(configFile.getAbsolutePath() + ".bak." + timetag );
                 Files.move(configFile.toPath(), bakFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                restrictOwnerOnlyPermissions(bakFile.toPath());
                 pruneOldBackups();
             }
             catch (IOException e)
@@ -411,6 +412,29 @@ public class ModuleConfigJsonFile implements IModuleConfigRepository
         catch (IOException e)
         {
             throw new IllegalStateException("Error while writing JSON config file " + configFile.getAbsolutePath(), e);
+        }
+        restrictOwnerOnlyPermissions(configFile.toPath());
+    }
+
+
+    private void restrictOwnerOnlyPermissions(Path path)
+    {
+        try
+        {
+            if (Files.exists(path))
+            {
+                Files.setPosixFilePermissions(path, java.util.EnumSet.of(
+                    java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                    java.nio.file.attribute.PosixFilePermission.OWNER_WRITE));
+            }
+        }
+        catch (UnsupportedOperationException e)
+        {
+            // Non-POSIX filesystem (e.g. Windows NTFS)
+        }
+        catch (IOException e)
+        {
+            log.warn("Could not enforce owner-only permissions on {}", path, e);
         }
     }
     
