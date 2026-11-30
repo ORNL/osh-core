@@ -185,6 +185,8 @@ public class TestHttpServer
 
         assertEquals(200, response.statusCode());
         assertEquals("https://client.example", response.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
+        assertFalse("Wildcard CORS must never emit Access-Control-Allow-Credentials",
+            response.headers().firstValue("Access-Control-Allow-Credentials").isPresent());
     }
 
 
@@ -200,10 +202,53 @@ public class TestHttpServer
         var allowedResponse = sendCorsRequest(httpServer, "https://allowed.example");
         assertEquals(200, allowedResponse.statusCode());
         assertEquals("https://allowed.example", allowedResponse.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
+        assertEquals("true", allowedResponse.headers().firstValue("Access-Control-Allow-Credentials").orElse(null));
 
         var deniedResponse = sendCorsRequest(httpServer, "https://denied.example");
         assertEquals(200, deniedResponse.statusCode());
         assertFalse(deniedResponse.headers().firstValue("Access-Control-Allow-Origin").isPresent());
+        assertFalse(deniedResponse.headers().firstValue("Access-Control-Allow-Credentials").isPresent());
+    }
+
+
+    @Test
+    public void testCorsWildcardPatternDisablesAllowCredentials() throws Exception
+    {
+        HttpServerConfig config = new HttpServerConfig();
+        config.corsAllowedOrigins.clear();
+        config.corsAllowedOrigins.add("https://*.example");
+        var httpServer = startServerWithConfig(config);
+
+        var response = sendCorsRequest(httpServer, "https://sub.example");
+        assertEquals(200, response.statusCode());
+        assertEquals("https://sub.example", response.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
+        assertFalse("Wildcard origin patterns must never allow credentials",
+            response.headers().firstValue("Access-Control-Allow-Credentials").isPresent());
+    }
+
+
+    @Test
+    public void testBasicAuthRejectsCnPrefixBypass() throws Exception
+    {
+        addUsers();
+        var httpServer = startServer(AuthMethod.BASIC);
+        httpServer.addServletSecurity("/protected", true);
+        httpServer.deployServlet(new HttpServlet() {
+            private static final long serialVersionUID = 1L;
+            @Override
+            protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException
+            {
+                resp.getWriter().print("secret");
+            }
+        }, "/protected");
+
+        String basicCreds = java.util.Base64.getEncoder()
+            .encodeToString(("CN=" + USER_ID + ",O=ORNL:wrong-password").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var request = HttpRequest.newBuilder(URI.create(httpServer.getServletsBaseUrl() + "protected"))
+            .header("Authorization", "Basic " + basicCreds)
+            .build();
+        var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, response.statusCode());
     }
 
 

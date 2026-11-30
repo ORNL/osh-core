@@ -1328,7 +1328,7 @@ public class DOMHelper
     {
         DOMSource src = new DOMSource(elt);
         XMLInputFactory fac = XMLInputFactory.newInstance();
-        fac.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+        XMLImplFinder.configureSecureStaxInputFactory(fac);
         XMLEventReader reader = fac.createXMLEventReader(src);
         while (reader.hasNext())
         {

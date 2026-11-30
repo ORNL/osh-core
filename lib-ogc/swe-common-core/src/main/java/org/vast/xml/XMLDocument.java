@@ -244,12 +244,8 @@ public class XMLDocument
     {
 	    try
         {
-            // use LS implementation when available
-            DOMImplementation impl = XMLImplFinder.getDOMImplementation();
-            if (impl instanceof DOMImplementationLS)
-                return parseDOM_LS(inputStream, validate, schemaLocations);
-            else
-                return parseDOM_JAXP(inputStream, validate, schemaLocations);
+            // Always route through hardened JAXP parser (never unhardened DOM LSParser)
+            return parseDOM_JAXP(inputStream, validate, schemaLocations);
         }
         catch (Exception e)
         {
@@ -260,128 +256,88 @@ public class XMLDocument
 
     protected Document parseDOM_LS(InputStream inputStream, boolean validate, Map<String, String> schemaLocations) throws DOMHelperException, IOException
     {
-        DOMImplementationLS impl = ((DOMImplementationLS)XMLImplFinder.getDOMImplementation());
-        
-        // wrap input stream
-        LSInput input = impl.createLSInput();
-        input.setByteStream(inputStream);
-        
-        // prepare filter to extract IDs and namespaces
-        LSParserFilter filter = new LSParserFilter()
+        try
         {
-            @Override
-            public int getWhatToShow()
-            {
-                return NodeFilter.SHOW_ELEMENT;
-            }
-            
-            @Override
-            public short acceptNode(Node node)
-            {
-                if (!(node instanceof Element))
-                    return LSParserFilter.FILTER_ACCEPT;
-                
-                Element elt = (Element)node;
-                readIdentifiers(elt, false);
-                readNamespaces(elt, false);
-                
-                return LSParserFilter.FILTER_ACCEPT;
-            }
-
-            @Override
-            public short startElement(Element arg0)
-            {
-                return LSParserFilter.FILTER_ACCEPT;
-            }            
-        };
-        
-        // init parser
-        LSParser parser = impl.createLSParser(DOMImplementationLS.MODE_SYNCHRONOUS, null);
-        parser.setFilter(filter);
-        
-        // configure parser
-        DOMConfiguration config = parser.getDomConfig();
-        config.setParameter("namespace-declarations", true);
-        
-        final StringBuilder errors = new StringBuilder();
-        if (validate)
-        {
-            config.setParameter("schema-type", "http://www.w3.org/2001/XMLSchema");
-            config.setParameter("validate", true);
-            
-            // set override schema locations if specified
-            if (schemaLocations != null && !schemaLocations.isEmpty())
-            {
-                StringBuilder schemaLocText = new StringBuilder();
-                for (Entry<String,String> schemaLoc: schemaLocations.entrySet())
-                {
-                    if (!schemaLoc.getKey().equals(DOMHelper.DEFAULT_PREFIX))
-                    {
-                        schemaLocText.append(schemaLoc.getKey());
-                        schemaLocText.append(' ');
-                    }
-                    schemaLocText.append(schemaLoc.getValue());
-                    schemaLocText.append(' ');
-                }
-                
-                config.setParameter("schema-location", schemaLocText.toString());
-            }
-            
-            config.setParameter("error-handler", new DOMErrorHandler() {
-                @Override
-                public boolean handleError(DOMError e)
-                {
-                    errors.append("Line " + e.getLocation().getLineNumber() + ": " + e.getMessage());
-                    errors.append('\n');
-                    return false;
-                }                
-            });
+            return parseDOM_JAXP(inputStream, validate, schemaLocations);
         }
-        
-        // don't use defered nodes
-        //domParser.setFeature("http://apache.org/xml/features/dom/defer-node-expansion", false);
-        
-        // start parsing
-        Document document = parser.parse(input);
-        if (errors.length() > 0)
-            throw new DOMHelperException("Validation errors detected while parsing XML document:\n" + errors.toString());
-        inputStream.close();
-        
-        // also read IDs and namespaces on root element
-        readIdentifiers(document.getDocumentElement(), false);
-        readNamespaces(document.getDocumentElement(), false);
-                
-        return document;
+        catch (ParserConfigurationException | SAXException e)
+        {
+            throw new DOMHelperException("Error while reading XML document", e);
+        }
     }
     
     
     protected Document parseDOM_JAXP(InputStream inputStream, boolean validate, Map<String, String> schemaLocations) throws ParserConfigurationException, IOException, SAXException
     {
-        // create document builder
+        // create hardened document builder
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-
-        // disable external entities since they pose a security risk
-        try {
-            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        } catch(Exception e) {
-            // just log a warning. If external entity features are not supported,
-            // it probably means they won't be used anyway, and that's our goal here.
-            // this happens with Apache Harmony parser used in Android for instance.
-            log.warn("External entity features not supported.");
-        }
-
+        configureSecureDocumentBuilderFactory(factory);
         factory.setNamespaceAware(true);
+
         DocumentBuilder builder = factory.newDocumentBuilder();
+        builder.setEntityResolver((publicId, systemId) -> {
+            throw new SAXException("External XML entity resolution is disabled");
+        });
         
         // launch parser
-        Document document = builder.parse(inputStream);
+        Document document;
+        try (InputStream in = inputStream)
+        {
+            document = builder.parse(in);
+        }
         
         // scan all IDs and namespaces in doc
         readIdentifiers(document.getDocumentElement(), true);
         readNamespaces(document.getDocumentElement(), true);
                 
         return document;
+    }
+
+
+    private static void configureSecureDocumentBuilderFactory(DocumentBuilderFactory factory)
+    {
+        setFeatureSafely(factory, XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        setFeatureSafely(factory, "http://apache.org/xml/features/disallow-doctype-decl", true);
+        setFeatureSafely(factory, "http://xml.org/sax/features/external-general-entities", false);
+        setFeatureSafely(factory, "http://xml.org/sax/features/external-parameter-entities", false);
+        setFeatureSafely(factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        try
+        {
+            factory.setXIncludeAware(false);
+        }
+        catch (UnsupportedOperationException e)
+        {
+            log.warn("XInclude configuration not supported by DOM parser");
+        }
+        factory.setExpandEntityReferences(false);
+        setAttributeSafely(factory, XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        setAttributeSafely(factory, XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+    }
+
+
+    private static void setFeatureSafely(DocumentBuilderFactory factory, String feature, boolean value)
+    {
+        try
+        {
+            factory.setFeature(feature, value);
+        }
+        catch (ParserConfigurationException e)
+        {
+            log.warn("XML parser feature {} not supported: {}", feature, e.getMessage());
+        }
+    }
+
+
+    private static void setAttributeSafely(DocumentBuilderFactory factory, String attribute, Object value)
+    {
+        try
+        {
+            factory.setAttribute(attribute, value);
+        }
+        catch (IllegalArgumentException e)
+        {
+            log.warn("XML parser attribute {} not supported: {}", attribute, e.getMessage());
+        }
     }
     
     
@@ -465,6 +421,7 @@ public class XMLDocument
 
         // disable external DTD and stylesheet since they pose a security risk
         try {
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
             factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
             factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
         } catch(Exception e) {

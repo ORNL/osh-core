@@ -24,6 +24,7 @@ import org.vast.data.*;
 import org.vast.util.Asserts;
 import org.vast.util.DateTimeFormat;
 import org.vast.util.ReaderException;
+import org.vast.xml.XMLImplFinder;
 
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
@@ -517,6 +518,7 @@ public class XmlDataParser extends AbstractDataParser {
     public void setInput(InputStream is) throws IOException {
         try {
             XMLInputFactory2 instance = (XMLInputFactory2) XMLInputFactory.newInstance();
+            XMLImplFinder.configureSecureStaxInputFactory(instance);
             this.xmlStreamReader = (XMLStreamReader2) instance.createXMLStreamReader(is);
         } catch (XMLStreamException e) {
             throw new IOException(e);
