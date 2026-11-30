@@ -25,8 +25,10 @@
 
 package org.vast.xml;
 
+import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.XMLStreamException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.DOMImplementation;
@@ -85,8 +87,47 @@ public class XMLImplFinder
             return staxInputFactory;
         
         XMLInputFactory fac = XMLInputFactory.newInstance();
-        fac.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+        configureSecureStaxInputFactory(fac);
         return fac;
+    }
+
+
+    /**
+     * Hardens a StAX {@link XMLInputFactory} against XXE and DTD expansion attacks
+     * by disabling DTDs, external entity resolution, and external schema/DTD access.
+     */
+    public static void configureSecureStaxInputFactory(XMLInputFactory fac)
+    {
+        if (fac == null)
+            return;
+
+        setStaxPropertySafely(fac, XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
+        setStaxPropertySafely(fac, XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+        setStaxPropertySafely(fac, XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        setStaxPropertySafely(fac, XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        try
+        {
+            fac.setXMLResolver((publicID, systemID, baseURI, namespace) -> {
+                throw new XMLStreamException("External XML entity resolution is disabled");
+            });
+        }
+        catch (IllegalArgumentException e)
+        {
+            log.debug("XMLResolver property not supported by StAX factory {}", fac.getClass().getName());
+        }
+    }
+
+
+    private static void setStaxPropertySafely(XMLInputFactory fac, String property, Object value)
+    {
+        try
+        {
+            fac.setProperty(property, value);
+        }
+        catch (IllegalArgumentException e)
+        {
+            log.debug("StAX property {} not supported by {}", property, fac.getClass().getName());
+        }
     }
     
     

@@ -495,8 +495,23 @@ public class TestSMLProcessing
     {
         URL docURL = TestSMLProcessing.class.getResource("examples_v20/OwnerInstance.xml");
         AbstractProcess p = smlUtils.readProcess(docURL);
-        p = new SMLUtils(SMLUtils.V2_0).getConfiguredInstance(p);
-        new SMLUtils(SMLUtils.V2_0).writeProcess(System.out, p, true);
+
+        // Default HrefResolverXML blocks file:// xlink:href resolution to prevent local file disclosure
+        assertThrows(SMLException.class, () -> new SMLUtils(SMLUtils.V2_0).getConfiguredInstance(p));
+
+        // Explicit trusted classpath resolver still allows SensorML typeOf configuration merging
+        AbstractProcess pWithTrustedResolver = smlUtils.readProcess(docURL);
+        pWithTrustedResolver.getTypeOf().setHrefResolver(prop -> {
+            try (var is = TestSMLProcessing.class.getResourceAsStream("examples_v20/ManufacturerDescription.xml"))
+            {
+                @SuppressWarnings("unchecked")
+                net.opengis.OgcProperty<AbstractProcess> typedProp = (net.opengis.OgcProperty<AbstractProcess>)prop;
+                typedProp.setValue(smlUtils.readProcess(is));
+                return true;
+            }
+        });
+        AbstractProcess configured = new SMLUtils(SMLUtils.V2_0).getConfiguredInstance(pWithTrustedResolver);
+        new SMLUtils(SMLUtils.V2_0).writeProcess(System.out, configured, true);
     }
 
 }

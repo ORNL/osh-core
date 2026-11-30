@@ -79,9 +79,15 @@ public class HttpLogoutWrapper implements Authenticator
                 }
                 
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                var adminUrl = request.getRequestURL().toString().replace("logout", "admin");
-                var redirectResp = "<html><script>window.location.href=\"" + adminUrl + "\";</script></html>";
-                response.getOutputStream().write(redirectResp.getBytes());
+                response.setContentType("text/html; charset=UTF-8");
+                String contextPath = request.getContextPath();
+                if (contextPath == null || !contextPath.startsWith("/") || contextPath.startsWith("//")
+                    || contextPath.contains("\"") || contextPath.contains("<") || contextPath.contains(">")
+                    || contextPath.contains("\\") || contextPath.contains("\r") || contextPath.contains("\n"))
+                    contextPath = "";
+                String adminPath = contextPath + "/admin";
+                var redirectResp = "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><script>window.location.href=\"" + adminPath + "\";</script></body></html>";
+                response.getOutputStream().write(redirectResp.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 return Authentication.SEND_CONTINUE;
             }
             catch (Exception e)

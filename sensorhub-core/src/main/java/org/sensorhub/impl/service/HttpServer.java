@@ -265,11 +265,14 @@ public class HttpServer extends AbstractModule<HttpServerConfig> implements IHtt
                 // filter to add proper cross-origin headers
                 if (config.enableCORS)
                 {
+                    List<String> allowedOrigins = config.corsAllowedOrigins != null ? config.corsAllowedOrigins : List.of();
+                    boolean allowCredentials = shouldAllowCorsCredentials(allowedOrigins);
                     FilterHolder holder = servletHandler.addFilter(CrossOriginFilter.class, "/*", EnumSet.of(DispatcherType.REQUEST));
-                    holder.setInitParameter("allowedOrigins", String.join(",", config.corsAllowedOrigins));
-                    holder.setInitParameter("allowedMethods", CORS_ALLOWED_METHODS);
-                    holder.setInitParameter("allowedHeaders", CORS_ALLOWED_HEADERS);
-                    holder.setInitParameter("exposedHeaders", CORS_EXPOSE_HEADERS);
+                    holder.setInitParameter(CrossOriginFilter.ALLOWED_ORIGINS_PARAM, String.join(",", allowedOrigins));
+                    holder.setInitParameter(CrossOriginFilter.ALLOW_CREDENTIALS_PARAM, Boolean.toString(allowCredentials));
+                    holder.setInitParameter(CrossOriginFilter.ALLOWED_METHODS_PARAM, CORS_ALLOWED_METHODS);
+                    holder.setInitParameter(CrossOriginFilter.ALLOWED_HEADERS_PARAM, CORS_ALLOWED_HEADERS);
+                    holder.setInitParameter(CrossOriginFilter.EXPOSED_HEADERS_PARAM, CORS_EXPOSE_HEADERS);
                 }
                 
                 // add default test servlet
@@ -580,6 +583,24 @@ public class HttpServer extends AbstractModule<HttpServerConfig> implements IHtt
     {
         return config.authMethod != AuthMethod.NONE;
     }
+
+    static boolean shouldAllowCorsCredentials(List<String> allowedOrigins)
+    {
+        if (allowedOrigins == null || allowedOrigins.isEmpty())
+            return false;
+
+        for (String origin : allowedOrigins)
+        {
+            if (origin == null)
+                return false;
+            String trimmed = origin.trim();
+            if (trimmed.isEmpty() || trimmed.contains("*"))
+                return false;
+        }
+
+        return true;
+    }
+
 
     public ServletContextHandler getServletHandler() {
         return servletHandler;
