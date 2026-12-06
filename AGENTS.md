@@ -35,7 +35,7 @@ Every upstream OpenSensorHub sync **must** verify that none of the following OSC
 - **Idempotent In-Memory Store Self-Replace (`5ed777a45` #10, `5f3f2cab2` #9):** `InMemoryCommandStreamStore.put(..., replace=true)` and `InMemoryDataStreamStore.put(...)` allow replacing an existing entry with its own key during metadata/rename updates without tripping duplicate-stream errors.
 - **Failed Driver Registration Rollback & Struct Harmonization (`5f3f2cab2` #9, `1d771d60c`, `26daca0c6` #6, `d87cbab7f`):** `SystemDriverTransactionHandler.doFinishRegister` atomically rolls back via idempotent synchronized `doUnregister(false)` on partial failure (preventing orphaned command receiver subscriptions); `DataStreamTransactionHandler` and `CommandStreamTransactionHandler` harmonize `structEquals || structCompatible` and snapshot structures with `copy()` to prevent variable-size array TOCTOU failures (`TestSystemDriverRegistry`); null guard on `AbstractProcessModule` unique ID; `SensorSystem` subsystems clone-race fix; `ModuleRegistry` coordinated shutdown wait fix (`TestModuleRegistry`).
 - **Variable-Size SWE Array Resizing (`be2270cca`):** `JsonDataParserGson` assigns `varSizeArray.getElementType().setData(itemData)` when parsing nested variable-sized SWE arrays backed by `DataBlockList`.
-- **Admin UI Stability & 4-Locale I18n (`185368761`, `5e933d98a`, `1d34d5ff0`, `f40124478` #1):** Per-entry isolation of custom UI form/panel registration in `AdminUIModule`, long numeric config field handling (`NumericConfigFieldTest`), and 4-locale (`en`/`es`/`fr`/`el`) `ConfigMessages*.properties` bundles.
+- **Admin UI Stability & 11-Locale I18n (`185368761`, `5e933d98a`, `1d34d5ff0`, `f40124478` #1):** Per-entry isolation of custom UI form/panel registration in `AdminUIModule`, long numeric config field handling (`NumericConfigFieldTest`), and 11-locale (`en`/`es`/`fr`/`el`/`zh`/`hi`/`ar`/`bn`/`pt`/`ru`/`ur`, with `ar`/`ur` RTL document direction) `AdminI18n` / `AdminMessages*.properties` / `ConfigMessages*.properties` bundles (`AdminI18nTest`, `ReadmePanelTest`).
 
 ---
 
@@ -62,7 +62,10 @@ Every upstream OpenSensorHub sync **must** verify that none of the following OSC
   :sensorhub-service-consys:test \
     --tests org.sensorhub.impl.service.consys.TestObservations \
     --tests org.sensorhub.impl.service.consys.TestRestApiServletClientDisconnect \
-  :sensorhub-webui-core:test --tests org.sensorhub.ui.NumericConfigFieldTest
+  :sensorhub-webui-core:test \
+    --tests org.sensorhub.ui.AdminI18nTest \
+    --tests org.sensorhub.ui.ReadmePanelTest \
+    --tests org.sensorhub.ui.NumericConfigFieldTest
 
 # 2. From the parent ORNL/oscar composite workspace (with include/osh-core checked out to this branch)
 ./gradlew assemble -x osgi

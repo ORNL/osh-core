@@ -450,17 +450,15 @@ public class AdminUI extends com.vaadin.ui.UI implements UIConstants
         languageSelector.setItemCaptionGenerator(AdminI18n::languageName);
         languageSelector.setEmptySelectionAllowed(false);
         languageSelector.setTextInputAllowed(false);
-        languageSelector.setWidth(110, Unit.PIXELS);
+        languageSelector.setWidth(120, Unit.PIXELS);
         languageSelector.setValue(AdminI18n.normalize(getLocale()));
         languageSelector.addValueChangeListener(event -> {
             Locale locale = event.getValue();
             if (locale != null && !locale.equals(AdminI18n.normalize(getLocale())))
             {
-                AdminI18n.saveLocale(this, locale);
-                getPage().getJavaScript().execute(
-                    "localStorage.setItem('language','" + locale.getLanguage() + "');" +
-                    "document.cookie='" + AdminI18n.LANGUAGE_COOKIE + "=" + locale.getLanguage() +
-                    "; Path=/; Max-Age=31536000; SameSite=Lax'; window.location.reload();");
+                Locale normalizedLocale = AdminI18n.normalize(locale);
+                AdminI18n.saveLocale(this, normalizedLocale);
+                getPage().getJavaScript().execute(AdminI18n.buildLanguageChangeScript(normalizedLocale));
             }
         });
         header.addComponent(languageSelector);
