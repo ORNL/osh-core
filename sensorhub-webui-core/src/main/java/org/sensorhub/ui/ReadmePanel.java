@@ -31,11 +31,13 @@ public class ReadmePanel extends VerticalLayout {
 
         public static class ReadmeState extends JavaScriptComponentState {
             public String readmeText;
+            public String textDirection;
         }
 
         private ReadmeJS(final MyBeanItem<ModuleConfig> beanItem) {
+            Locale currentLocale = AdminI18n.getCurrentLocale();
             try (InputStream readmeIs = openLocalizedReadme(
-                beanItem.getBean().getClass(), AdminI18n.getCurrentLocale()))
+                beanItem.getBean().getClass(), currentLocale))
             {
                 if (readmeIs == null)
                 {
@@ -45,6 +47,7 @@ public class ReadmePanel extends VerticalLayout {
                 {
                     hasContent = true;
                     getState().readmeText = new String(readmeIs.readAllBytes(), StandardCharsets.UTF_8);
+                    getState().textDirection = AdminI18n.textDirection(currentLocale);
                     markAsDirty();
                 }
             }

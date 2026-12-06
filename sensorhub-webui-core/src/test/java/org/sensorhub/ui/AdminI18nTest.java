@@ -171,23 +171,24 @@ public class AdminI18nTest
         }
 
         assertEquals(
-            "document.documentElement.lang='ar';document.documentElement.dir='rtl';",
+            "document.documentElement.lang='ar';document.documentElement.dir='ltr';document.documentElement.setAttribute('data-oscar-text-dir','rtl');",
             AdminI18n.buildDocumentLocaleScript(Locale.forLanguageTag("ar-SA")));
         assertEquals(
-            "document.documentElement.lang='ur';document.documentElement.dir='rtl';",
+            "document.documentElement.lang='ur';document.documentElement.dir='ltr';document.documentElement.setAttribute('data-oscar-text-dir','rtl');",
             AdminI18n.buildDocumentLocaleScript(Locale.forLanguageTag("ur-PK")));
         assertEquals(
-            "document.documentElement.lang='zh';document.documentElement.dir='ltr';",
+            "document.documentElement.lang='zh';document.documentElement.dir='ltr';document.documentElement.setAttribute('data-oscar-text-dir','ltr');",
             AdminI18n.buildDocumentLocaleScript(Locale.forLanguageTag("zh-CN")));
         assertEquals(
-            "document.documentElement.lang='en';document.documentElement.dir='ltr';",
+            "document.documentElement.lang='en';document.documentElement.dir='ltr';document.documentElement.setAttribute('data-oscar-text-dir','ltr');",
             AdminI18n.buildDocumentLocaleScript(Locale.GERMAN));
 
         String changeScript = AdminI18n.buildLanguageChangeScript(Locale.forLanguageTag("ar-SA"));
         assertTrue(changeScript.contains("localStorage.setItem('language','ar')"));
         assertTrue(changeScript.contains("osh-language=ar; Path=/; Max-Age=31536000; SameSite=Lax"));
         assertTrue(changeScript.contains("document.documentElement.lang='ar';"));
-        assertTrue(changeScript.contains("document.documentElement.dir='rtl';"));
+        assertTrue(changeScript.contains("document.documentElement.dir='ltr';"));
+        assertTrue(changeScript.contains("document.documentElement.setAttribute('data-oscar-text-dir','rtl');"));
         assertTrue(changeScript.contains("window.location.reload();"));
     }
 
