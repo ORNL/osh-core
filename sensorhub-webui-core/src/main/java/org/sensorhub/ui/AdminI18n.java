@@ -232,11 +232,20 @@ public final class AdminI18n
     }
 
 
+    /**
+     * Generates the client-side locale initialization snippet for Vaadin 7 UIs.
+     * Vaadin 7's legacy absolute-pixel HorizontalSplitPanel and top-bar geometry assume an LTR
+     * document shell (forcing {@code <html dir="rtl">} causes the splitter and Apply Changes button
+     * to collide), so we keep {@code document.documentElement.dir='ltr'} on the Vaadin chrome while
+     * recording the semantic script direction in {@code data-oscar-text-dir} for prose panels such
+     * as {@link ReadmePanel}.
+     */
     static String buildDocumentLocaleScript(Locale locale)
     {
         Locale normalizedLocale = normalize(locale);
         return "document.documentElement.lang='" + normalizedLocale.getLanguage() + "';" +
-            "document.documentElement.dir='" + textDirection(normalizedLocale) + "';";
+            "document.documentElement.dir='ltr';" +
+            "document.documentElement.setAttribute('data-oscar-text-dir','" + textDirection(normalizedLocale) + "');";
     }
 
 
@@ -249,7 +258,8 @@ public final class AdminI18n
             "document.cookie='" + LANGUAGE_COOKIE + "=" + lang +
             "; Path=/; Max-Age=31536000; SameSite=Lax'+(window.location.protocol==='https:'?'; Secure':'');" +
             "document.documentElement.lang='" + lang + "';" +
-            "document.documentElement.dir='" + dir + "';" +
+            "document.documentElement.dir='ltr';" +
+            "document.documentElement.setAttribute('data-oscar-text-dir','" + dir + "');" +
             "window.location.reload();";
     }
 

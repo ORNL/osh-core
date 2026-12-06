@@ -9,6 +9,9 @@ window.org_sensorhub_ui_ReadmePanel_ReadmeJS = function() {
 
     // Set the readme content
     this.onStateChange = function() {
+        var dir = this.getState().textDirection || 'ltr';
+        contentDiv.dir = dir;
+        contentDiv.style.textAlign = (dir === 'rtl') ? 'right' : 'left';
         //console.log(marked.parse(this.getState().readmeText));
         if (typeof marked !== 'undefined') {
             // Parse markdown and set HTML
