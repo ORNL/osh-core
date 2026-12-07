@@ -29,6 +29,8 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.servlet.Servlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -60,6 +62,8 @@ public class RequestContext
     private Set<String> resourceUris;
     private long correlationID;
     private long requestTimeout;
+    private final AtomicBoolean cancelled = new AtomicBoolean(false);
+    private final AtomicReference<Runnable> cancelHook = new AtomicReference<>();
     
     
     /*
@@ -418,6 +422,40 @@ public class RequestContext
     {
         Asserts.checkArgument(requestTimeout > 0, "Timeout must be > 0");
         this.requestTimeout = requestTimeout;
+    }
+
+
+    /**
+     * Marks this request context as cancelled (e.g. on async timeout or client disconnect)
+     * and invokes any registered cancellation hook once.
+     */
+    public void cancel()
+    {
+        if (cancelled.compareAndSet(false, true))
+        {
+            Runnable hook = cancelHook.getAndSet(null);
+            if (hook != null)
+                hook.run();
+        }
+    }
+
+
+    public boolean isCancelled()
+    {
+        return cancelled.get();
+    }
+
+
+    /**
+     * Registers (or clears when {@code null}) a cancellation callback for an interruptible
+     * wait such as awaiting a command ACK future. If the request has already been cancelled,
+     * the callback is invoked immediately.
+     */
+    public void setCancelHook(Runnable hook)
+    {
+        cancelHook.set(hook);
+        if (hook != null && cancelled.get() && cancelHook.compareAndSet(hook, null))
+            hook.run();
     }
     
     

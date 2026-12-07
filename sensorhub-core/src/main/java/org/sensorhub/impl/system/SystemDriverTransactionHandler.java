@@ -406,6 +406,7 @@ class SystemDriverTransactionHandler extends SystemTransactionHandler implements
     
     protected void connectControlInput(IStreamingControlInterface controlInput, CommandStreamTransactionHandler csHandler)
     {
+        long ackTimeout = Math.max(1000L, controlInput.getCommandAckTimeoutMs());
         csHandler.connectCommandReceiver(new Subscriber<CommandEvent>() {
             Subscription sub;
             static final String ERROR_MESSAGE = "Error dispatching command to {}. ";
@@ -469,7 +470,7 @@ class SystemDriverTransactionHandler extends SystemTransactionHandler implements
             public void onComplete()
             {
             }
-        });
+        }, ackTimeout);
     }
 
 

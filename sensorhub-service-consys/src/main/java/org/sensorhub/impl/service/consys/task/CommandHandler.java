@@ -19,6 +19,8 @@ import java.security.SecureRandom;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.ExecutionException;
@@ -28,6 +30,7 @@ import java.util.stream.Collectors;
 import java.util.concurrent.ScheduledExecutorService;
 import org.sensorhub.api.command.CommandEvent;
 import org.sensorhub.api.command.ICommandData;
+import org.sensorhub.api.command.ICommandStatus;
 import org.sensorhub.api.command.ICommandStreamInfo;
 import org.sensorhub.api.common.BigId;
 import org.sensorhub.api.database.IObsSystemDatabase;
@@ -378,6 +381,7 @@ public class CommandHandler extends BaseResourceHandler<BigId, ICommandData, Com
     @Override
     protected BigId addEntry(RequestContext ctx, ICommandData cmd) throws DataStoreException
     {
+        CompletableFuture<ICommandStatus> cmdFuture = null;
         try
         {
             var corrID = ctx.getCorrelationID();
@@ -388,8 +392,18 @@ public class CommandHandler extends BaseResourceHandler<BigId, ICommandData, Com
             
             if (ctx.getOutputStream() != null)
             {
-                var status = dsHandler.submitCommand(
-                    corrID, cmd, ctx.getRequestTimeout(), TimeUnit.MILLISECONDS).get();
+                if (ctx.isCancelled())
+                    throw new CancellationException("Command request cancelled before submission");
+
+                final var future = dsHandler.submitCommand(
+                    corrID, cmd, ctx.getRequestTimeout(), TimeUnit.MILLISECONDS);
+                cmdFuture = future;
+                ctx.setCancelHook(() -> future.cancel(true));
+                var status = future.get();
+                ctx.setCancelHook(null);
+
+                if (ctx.isCancelled())
+                    throw new CancellationException("Command request cancelled before writing response");
                 
                 // send http error if it's rejected synchronously
                 if (status.getStatusCode() == CommandStatusCode.REJECTED)
@@ -426,6 +440,10 @@ public class CommandHandler extends BaseResourceHandler<BigId, ICommandData, Com
             
             throw new IllegalStateException(e.getCause());
         }
+        catch (CancellationException e)
+        {
+            throw new IllegalStateException("Command request cancelled while waiting for command ACK", e);
+        }
         catch (InterruptedException e)
         {
             Thread.currentThread().interrupt();
@@ -438,6 +456,12 @@ public class CommandHandler extends BaseResourceHandler<BigId, ICommandData, Com
         catch (Exception e)
         {
             throw new IllegalStateException(e);
+        }
+        finally
+        {
+            ctx.setCancelHook(null);
+            if (cmdFuture != null && !cmdFuture.isDone())
+                cmdFuture.cancel(true);
         }
     }
     

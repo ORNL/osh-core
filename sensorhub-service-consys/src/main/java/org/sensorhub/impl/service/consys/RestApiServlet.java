@@ -27,6 +27,7 @@ import java.io.OutputStreamWriter;
 import java.lang.reflect.Method;
 import java.nio.channels.ClosedChannelException;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -81,6 +82,7 @@ public abstract class RestApiServlet extends HttpServlet
     protected final RestApiSecurity securityHandler;
     protected final IResourceHandler rootHandler;
     protected final ScheduledExecutorService threadPool;
+    protected final ExecutorService writeThreadPool;
     protected final Logger log;
     protected final String rootUrl;
     protected final boolean allowHtmlResponses;
@@ -104,6 +106,8 @@ public abstract class RestApiServlet extends HttpServlet
     protected RestApiServlet(RestApiService service, RestApiSecurity securityHandler, IResourceHandler rootHandler, Logger logger)
     {
         this.threadPool = service.getThreadPool();
+        ExecutorService writePool = service.getWriteThreadPool();
+        this.writeThreadPool = writePool != null ? writePool : this.threadPool;
         this.securityHandler = securityHandler;
         this.rootHandler = rootHandler;
         this.log = logger;
@@ -208,6 +212,21 @@ public abstract class RestApiServlet extends HttpServlet
     }
 
 
+    private static void cancelContextQuietly(RequestContext ctx, Logger log)
+    {
+        if (ctx == null)
+            return;
+        try
+        {
+            ctx.cancel();
+        }
+        catch (Throwable t)
+        {
+            log.debug("Error executing request cancellation hook", t);
+        }
+    }
+
+
     private static void completeAsyncQuietly(AsyncContext aCtx)
     {
         if (aCtx == null)
@@ -278,6 +297,7 @@ public abstract class RestApiServlet extends HttpServlet
 
             final boolean isReadOnlyRequest = "GET".equalsIgnoreCase(req.getMethod())
                     || "HEAD".equalsIgnoreCase(req.getMethod());
+            final ExecutorService targetPool = isReadOnlyRequest ? threadPool : writeThreadPool;
             final AsyncContext aCtx = req.startAsync(req, resp);
             aCtx.setTimeout(ASYNC_REQUEST_TIMEOUT_MS);
 
@@ -297,6 +317,7 @@ public abstract class RestApiServlet extends HttpServlet
                 {
                     if (asyncSettled.compareAndSet(false, true))
                     {
+                        cancelContextQuietly(ctx, log);
                         cancelQueuedTask(taskRef.get(), isReadOnlyRequest);
                         String query = req.getQueryString() != null ? "?" + req.getQueryString() : "";
                         log.warn("Async API request timed out after {} ms: {} {}{}",
@@ -311,6 +332,7 @@ public abstract class RestApiServlet extends HttpServlet
                 {
                     if (asyncSettled.compareAndSet(false, true))
                     {
+                        cancelContextQuietly(ctx, log);
                         cancelQueuedTask(taskRef.get(), isReadOnlyRequest);
                         Throwable err = event.getThrowable();
                         if (err != null && isClientDisconnect(err))
@@ -325,7 +347,7 @@ public abstract class RestApiServlet extends HttpServlet
                 }
             });
 
-            Future<?> submitted = threadPool.submit(() -> {
+            Future<?> submitted = targetPool.submit(() -> {
                 if (asyncSettled.get() || (!ctx.isStreamRequest() && isRequestConnectionClosed(req)))
                 {
                     if (asyncSettled.compareAndSet(false, true))

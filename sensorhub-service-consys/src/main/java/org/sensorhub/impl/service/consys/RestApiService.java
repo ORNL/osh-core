@@ -14,6 +14,7 @@ Copyright (C) 2022 Sensia Software LLC. All Rights Reserved.
 
 package org.sensorhub.impl.service.consys;
 
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 
 
@@ -24,4 +25,10 @@ public interface RestApiService
     
     
     public ScheduledExecutorService getThreadPool();
+
+
+    public default ExecutorService getWriteThreadPool()
+    {
+        return getThreadPool();
+    }
 }
