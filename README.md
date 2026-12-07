@@ -1,6 +1,9 @@
 OpenSensorHub
 ===========================================================
 
+> [!IMPORTANT]
+> **Active Development Notice:** This ORNL fork supports [ORNL/oscar](https://github.com/ORNL/oscar), an open-source research and development project from Oak Ridge National Laboratory (ORNL) that is **still under active development**. Features, APIs, and configuration defaults may evolve between releases; please evaluate releases in a non-operational test environment before field use and report OSCAR-related issues via [ORNL/oscar Issues](https://github.com/ORNL/oscar/issues).
+
 [![Build Status](https://github.com/opensensorhub/osh-core/actions/workflows/gradle_build.yml/badge.svg)](https://github.com/opensensorhub/osh-core/actions/workflows/gradle_build.yml)
 [![GitHub Release](https://img.shields.io/github/release/opensensorhub/osh-core.svg)](https://github.com/opensensorhub/osh-core/releases/latest)
 [![OpenSensorHub Discord](https://user-images.githubusercontent.com/7288322/34429117-c74dbd12-ecb8-11e7-896d-46369cd0de5b.png)](https://discord.gg/6k3QYRSh9F)
