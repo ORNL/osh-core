@@ -346,16 +346,14 @@ public class CommandStreamTransactionHandler implements IEventListener
         if (subscriber != null)
             connectStatusReceiver(correlationID, subscriber);
         
-        // if this is connected to a local driver, reject command if no command receiver is listening
+        // reject command if no command receiver is listening
         var cmdPublisher = getCommandDataEventPublisher();
-        if (this.rootHandler instanceof SystemRegistryTransactionHandler) {
-            if (cmdPublisher.getNumberOfSubscribers() == 0)
-            {
-                publishStatusEvent(
-                    correlationID,
-                    CommandStatus.rejected(BigId.NONE, "Receiving system is disabled"));
-                return;
-            }
+        if (cmdPublisher.getNumberOfSubscribers() == 0)
+        {
+            publishStatusEvent(
+                correlationID,
+                CommandStatus.rejected(BigId.NONE, "Receiving system is disabled"));
+            return;
         }
         
         // send command to bus
@@ -408,9 +406,16 @@ public class CommandStreamTransactionHandler implements IEventListener
         // create a future that will complete when status subscriber
         // receives the first status message
         var future = new CompletableFuture<ICommandStatus>() {
-            Subscription subscription;
-            public boolean cancel(boolean interrupt) {
-                subscription.cancel();
+            volatile Subscription subscription;
+            volatile boolean cancelled;
+
+            @Override
+            public boolean cancel(boolean interrupt)
+            {
+                cancelled = true;
+                Subscription sub = subscription;
+                if (sub != null)
+                    sub.cancel();
                 return super.cancel(interrupt);
             }
         };
@@ -423,13 +428,20 @@ public class CommandStreamTransactionHandler implements IEventListener
             {
                 this.subscription = subscription;
                 future.subscription = subscription;
+                if (future.cancelled || future.isDone())
+                {
+                    subscription.cancel();
+                    return;
+                }
                 subscription.request(1);
             }
 
             @Override
             public void onNext(ICommandStatus item)
             {
-                subscription.cancel();
+                Subscription sub = this.subscription;
+                if (sub != null)
+                    sub.cancel();
                 future.complete(item);
             }
 
@@ -453,8 +465,10 @@ public class CommandStreamTransactionHandler implements IEventListener
             delayer.execute(() -> {
                 if (!future.isDone())
                 {
-                    if (subscriber.subscription != null)
-                        subscriber.subscription.cancel();
+                    future.cancelled = true;
+                    Subscription sub = future.subscription;
+                    if (sub != null)
+                        sub.cancel();
                     future.completeExceptionally(new TimeoutException());
                 }
             });

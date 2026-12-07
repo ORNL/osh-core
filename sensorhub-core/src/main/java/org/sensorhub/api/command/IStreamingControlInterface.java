@@ -91,6 +91,18 @@ public interface IStreamingControlInterface extends IEventProducer
     {
         return 1;
     }
+
+
+    /**
+     * Maximum time in milliseconds to wait for an initial command acknowledgement
+     * from this control interface before emitting an automatic {@code PENDING}
+     * status report. Defaults to 5000 ms.
+     * @return command ACK timeout in milliseconds
+     */
+    public default long getCommandAckTimeoutMs()
+    {
+        return 5000L;
+    }
     
     
     /**

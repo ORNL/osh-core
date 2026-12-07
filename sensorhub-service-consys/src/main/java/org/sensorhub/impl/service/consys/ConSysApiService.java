@@ -17,8 +17,10 @@ package org.sensorhub.impl.service.consys;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import org.sensorhub.api.common.SensorHubException;
 import org.sensorhub.api.database.IObsSystemDatabase;
 import org.sensorhub.api.datastore.procedure.ProcedureFilter;
@@ -70,6 +72,7 @@ public class ConSysApiService extends AbstractHttpServiceModule<ConSysApiService
 {
     protected ConSysApiServlet servlet;
     ScheduledExecutorService threadPool;
+    ScheduledExecutorService writeThreadPool;
     
     static final Set<String> CONF_CLASSES = ImmutableSet.of(
         "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/core",
@@ -156,13 +159,24 @@ public class ConSysApiService extends AbstractHttpServiceModule<ConSysApiService
         // init security
         this.securityHandler = new ConSysApiSecurity(this, readDb, config.security.enableAccessControl);
         
-        // init thread pool
+        // init read thread pool
         int poolSize = Math.max(16, Math.min(64, Runtime.getRuntime().availableProcessors() * 4));
         var scheduledPool = new ScheduledThreadPoolExecutor(
             poolSize,
             new NamedThreadFactory("CSApi-Pool"));
         scheduledPool.setRemoveOnCancelPolicy(true);
         threadPool = scheduledPool;
+
+        // init dedicated bounded write/command thread pool so mutating requests
+        // (POST/PUT/PATCH/DELETE, e.g. slow POST /commands) cannot starve GET/HEAD reads
+        int writePoolSize = Math.max(8, Math.min(32, Runtime.getRuntime().availableProcessors() * 2));
+        var scheduledWritePool = new ScheduledThreadPoolExecutor(
+            writePoolSize,
+            new NamedThreadFactory("CSApi-WritePool"));
+        scheduledWritePool.setRemoveOnCancelPolicy(true);
+        scheduledWritePool.setKeepAliveTime(60L, TimeUnit.SECONDS);
+        scheduledWritePool.allowCoreThreadTimeOut(true);
+        writeThreadPool = scheduledWritePool;
 
         // init timeout monitor
         //timeOutMonitor = new TimeOutMonitor();
@@ -331,9 +345,29 @@ public class ConSysApiService extends AbstractHttpServiceModule<ConSysApiService
         // undeploy servlet
         undeploy();
         
-        // stop thread pool
-        if (threadPool != null)
-            threadPool.shutdown();
+        // stop thread pools gracefully
+        shutdownPool(writeThreadPool);
+        writeThreadPool = null;
+        shutdownPool(threadPool);
+        threadPool = null;
+    }
+
+
+    private void shutdownPool(ExecutorService pool)
+    {
+        if (pool == null)
+            return;
+        pool.shutdown();
+        try
+        {
+            if (!pool.awaitTermination(5, TimeUnit.SECONDS))
+                pool.shutdownNow();
+        }
+        catch (InterruptedException e)
+        {
+            pool.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
 
 
@@ -364,6 +398,13 @@ public class ConSysApiService extends AbstractHttpServiceModule<ConSysApiService
     public ScheduledExecutorService getThreadPool()
     {
         return threadPool;
+    }
+
+
+    @Override
+    public ExecutorService getWriteThreadPool()
+    {
+        return writeThreadPool;
     }
     
     
