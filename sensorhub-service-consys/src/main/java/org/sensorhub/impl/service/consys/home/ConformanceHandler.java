@@ -48,13 +48,16 @@ public class ConformanceHandler extends BaseHandler
     {
         var format = parseFormat(ctx.getParameterMap());
         
-        // set content type
-        ctx.setResponseContentType(format.getMimeType());
-        
         if (format.equals(ResourceFormat.AUTO) && ctx.isBrowserHtmlRequest())
+        {
+            ctx.setResponseFormat(ResourceFormat.HTML);
             new ConformanceHtml(ctx).serialize(0L, confClasses, true);
+        }
         else if (format.isOneOf(ResourceFormat.AUTO, ResourceFormat.JSON))
+        {
+            ctx.setResponseFormat(ResourceFormat.JSON);
             new ConformanceJson(ctx).serialize(0L, confClasses, true);
+        }
         else
             throw ServiceErrors.unsupportedFormat(format);
     }

@@ -153,7 +153,10 @@ public class ObsHandler extends BaseResourceHandler<BigId, IObsData, ObsFilter, 
                 format = ResourceFormat.SWE_BINARY;
             else
                 format = ResourceFormat.JSON;
-            ctx.setFormat(format);
+            if (forReading)
+                ctx.setFormat(format);
+            else
+                ctx.setResponseFormat(format);
         }
         
         if (format.isOneOf(ResourceFormat.JSON, ResourceFormat.OM_JSON))

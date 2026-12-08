@@ -226,14 +226,38 @@ public abstract class BaseResourceHandler<K, V, F extends IQueryFilter, S extend
             ctx.setFormatOptions(responseFormat, parseSelectArg(queryParams));
             var binding = getBinding(ctx, false);
             
-            // set content type
-            ctx.setResponseContentType(responseFormat.getMimeType());
+            // resolve AUTO to a concrete RFC 9110 MIME type without clobbering binding overrides
+            resolveResponseContentType(ctx, responseFormat, binding);
             
             // write a single resource to servlet output
             binding.serialize(key, res, true);
         }
         else
             throw ServiceErrors.notFound();
+    }
+
+
+    protected void resolveResponseContentType(final RequestContext ctx, final ResourceFormat requestedFormat, final ResourceBinding<?, ?> binding)
+    {
+        if (!ResourceFormat.AUTO.equals(requestedFormat))
+            return;
+
+        var negotiatedFormat = ctx.getFormat();
+        if (negotiatedFormat != null && !ResourceFormat.AUTO.equals(negotiatedFormat))
+        {
+            if (binding instanceof ResourceBindingJson ||
+                binding instanceof ResourceBindingHtml ||
+                binding instanceof ResourceBindingXml)
+                ctx.setResponseContentType(negotiatedFormat.getMimeType());
+            return;
+        }
+
+        if (binding instanceof ResourceBindingHtml)
+            ctx.setResponseFormat(ResourceFormat.HTML);
+        else if (binding instanceof ResourceBindingJson)
+            ctx.setResponseFormat(ResourceFormat.JSON);
+        else if (binding instanceof ResourceBindingXml)
+            ctx.setResponseFormat(ResourceFormat.APPLI_XML);
     }
     
     
@@ -259,11 +283,9 @@ public abstract class BaseResourceHandler<K, V, F extends IQueryFilter, S extend
         var responseFormat = parseFormat(queryParams);
         ctx.setFormatOptions(responseFormat, parseSelectArg(queryParams));
         
-        // set default content type
-        ctx.setResponseContentType(ResourceFormat.JSON.getMimeType());
-        
         // stream and serialize all resources to servlet output
         var binding = getBinding(ctx, false);
+        resolveResponseContentType(ctx, responseFormat, binding);
         binding.startCollection();
 
         // fetch from DB and handle paging

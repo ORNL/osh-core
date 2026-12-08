@@ -63,6 +63,8 @@ public abstract class ResourceBindingXml<K, V> extends ResourceBinding<K, V>
                 var os = ctx.getOutputStream();//new BufferedOutputStream(ctx.getOutputStream());
                 xmlWriter = factory.createXMLStreamWriter(os, StandardCharsets.UTF_8.name());
                 xmlReader = null;
+                if (!ctx.isClientSide() && (ctx.getFormat() == null || ResourceFormat.AUTO.equals(ctx.getFormat())))
+                    ctx.setResponseFormat(ResourceFormat.APPLI_XML);
             }
         }
         catch (XMLStreamException e)

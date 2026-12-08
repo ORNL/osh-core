@@ -78,6 +78,8 @@ public abstract class ResourceBindingJson<K, V> extends ResourceBinding<K, V>
         {
             this.writer = getJsonWriter(ctx.getOutputStream(), ctx.getPropertyFilter());
             this.reader = null;
+            if (!ctx.isClientSide() && (ctx.getFormat() == null || ResourceFormat.AUTO.equals(ctx.getFormat())))
+                ctx.setResponseFormat(ResourceFormat.JSON);
         }
     }
     
