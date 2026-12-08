@@ -42,6 +42,12 @@ public class TestConSysHtmlDisabled extends AbstractTestApiBase
         checkStatusCode(resp, 200);
         assertTrue(resp.headers().firstValue("Content-Type").orElse("").contains(ResourceFormat.JSON.getMimeType()));
         assertFalse(resp.body().contains("<html"));
+
+        var confResp = sendGetRequestWithAccept("conformance", ResourceFormat.HTML.getMimeType());
+        checkStatusCode(confResp, 200);
+        assertTrue(confResp.headers().firstValue("Content-Type").orElse("").contains(ResourceFormat.JSON.getMimeType()));
+        assertFalse(confResp.headers().firstValue("Content-Type").orElse("").toLowerCase().contains(ResourceFormat.AUTO.getMimeType()));
+        assertFalse(confResp.body().contains("<html"));
     }
     
     

@@ -429,6 +429,9 @@ public abstract class BaseHandler implements IResourceHandler
         var resourcePath = ctx.getRequestUrl();
         var queryParams = new HashMap<>(ctx.getParameterMap());
         var links = new ArrayList<ResourceLink>();
+        var linkMimeType = ctx.getFormat() != null && !ResourceFormat.AUTO.equals(ctx.getFormat())
+            ? ctx.getFormat().getMimeType()
+            : ResourceFormat.JSON.getMimeType();
         
         // prev link
         if (offset > 0)
@@ -439,7 +442,7 @@ public abstract class BaseHandler implements IResourceHandler
             links.add(new ResourceLink.Builder()
                 .rel("prev")
                 .href(resourcePath + RequestContext.buildQueryString(queryParams))
-                .type(ctx.getFormat().getMimeType())
+                .type(linkMimeType)
                 .build());
         }
         
@@ -452,7 +455,7 @@ public abstract class BaseHandler implements IResourceHandler
             links.add(new ResourceLink.Builder()
                 .rel("next")
                 .href(resourcePath + RequestContext.buildQueryString(queryParams))
-                .type(ctx.getFormat().getMimeType())
+                .type(linkMimeType)
                 .build());
         }
         

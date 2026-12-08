@@ -616,6 +616,7 @@ public abstract class RestApiServlet extends HttpServlet
                 resp.setStatus(code);
                 if (msg != null)
                 {
+                    resp.setContentType(JSON_CONTENT_TYPE);
                     var json =
                         "{\n" +
                         "  \"status\": " + code + ",\n" +

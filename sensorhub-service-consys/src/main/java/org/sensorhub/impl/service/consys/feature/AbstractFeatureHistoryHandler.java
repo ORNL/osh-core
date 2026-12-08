@@ -90,7 +90,7 @@ public abstract class AbstractFeatureHistoryHandler<
         ctx.setFormatOptions(responseFormat, parseSelectArg(queryParams));
         var binding = getBinding(ctx, false);
         
-        ctx.setResponseContentType(responseFormat.getMimeType());
+        resolveResponseContentType(ctx, responseFormat, binding);
         binding.serialize(key, res, true);
     }
     

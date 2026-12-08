@@ -69,7 +69,10 @@ public class ObsStatsHandler extends BaseHandler
         var format = ctx.getFormat();
         
         if (format.isOneOf(ResourceFormat.AUTO, ResourceFormat.JSON))
+        {
+            ctx.setResponseFormat(ResourceFormat.JSON);
             return new ObsStatsBindingJson(ctx, idEncoders);
+        }
         else
             throw ServiceErrors.unsupportedFormat(format);
     }

@@ -285,7 +285,8 @@ public class RequestContext
     public void setResponseFormat(ResourceFormat format)
     {
         setFormat(format);
-        this.setResponseContentType(format.getMimeType());
+        if (!ResourceFormat.AUTO.equals(format))
+            this.setResponseContentType(format.getMimeType());
     }
     
     
@@ -461,7 +462,7 @@ public class RequestContext
     
     public void setResponseContentType(String mimeType)
     {
-        if (resp != null)
+        if (resp != null && mimeType != null && !ResourceFormat.AUTO.getMimeType().equalsIgnoreCase(mimeType))
             resp.setContentType(mimeType);
     }
     
