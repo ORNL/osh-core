@@ -21,7 +21,9 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import org.sensorhub.api.common.BigId;
 import org.sensorhub.api.common.IdEncoders;
 import org.sensorhub.api.data.IDataStreamInfo;
@@ -55,6 +57,7 @@ public class ObsBindingOmJson extends ResourceBindingJson<BigId, IObsData>
     IObsStore obsStore;
     JsonDataParserGson resultReader;
     Map<BigId, DataStreamWriter> resultWriters;
+    Set<BigId> missingDataStreams;
     ScalarIndexer timeStampIndexer;
 
     
@@ -66,6 +69,8 @@ public class ObsBindingOmJson extends ResourceBindingJson<BigId, IObsData>
         
         if (forReading)
         {
+            if (contextData == null || contextData.dsInfo == null || contextData.dsInfo.getRecordStructure() == null)
+                throw ServiceErrors.notFound();
             resultReader = getSweCommonParser(contextData.dsInfo, reader);
             resultReader.setRenewDataBlock(true);
             timeStampIndexer = SWEDataUtils.getTimeStampIndexer(contextData.dsInfo.getRecordStructure());
@@ -79,7 +84,8 @@ public class ObsBindingOmJson extends ResourceBindingJson<BigId, IObsData>
             if (contextData != null && contextData.dsInfo != null)
             {
                 var resultWriter = getSweCommonWriter(contextData.dsInfo, writer, ctx.getPropertyFilter());
-                resultWriters.put(ctx.getParentID(), resultWriter);
+                if (resultWriter != null && ctx.getParentID() != null)
+                    resultWriters.put(ctx.getParentID(), resultWriter);
             }
         }
     }
@@ -161,6 +167,24 @@ public class ObsBindingOmJson extends ResourceBindingJson<BigId, IObsData>
     @Override
     public void serialize(BigId key, IObsData obs, boolean showLinks, JsonWriter writer) throws IOException
     {
+        if (obs == null)
+            return;
+
+        // resolve result writer before emitting any JSON tokens so a concurrently deleted
+        // datastream can be skipped cleanly in collection/stream polls or return 404 for
+        // single-observation lookups without writing partial JSON or throwing NPE
+        var resultWriter = resolveResultWriter(obs.getDataStreamID(), writer);
+        if (resultWriter == null)
+        {
+            if (isCollection || ctx.isStreamRequest())
+            {
+                if (!ctx.isClientSide() && ctx.getLogger() != null)
+                    ctx.getLogger().debug("Skipping observation for deleted or missing datastream {}", obs.getDataStreamID());
+                return;
+            }
+            throw ServiceErrors.notFound();
+        }
+
         writer.beginObject();
         
         if (key != null)
@@ -184,10 +208,8 @@ public class ObsBindingOmJson extends ResourceBindingJson<BigId, IObsData>
         writer.name("phenomenonTime").value(obs.getPhenomenonTime().toString());
         writer.name("resultTime").value(obs.getResultTime().toString());
         
-        // create or reuse existing result writer and write result data
+        // write result data using resolved result writer
         writer.name("result");
-        var resultWriter = resultWriters.computeIfAbsent(obs.getDataStreamID(),
-            k -> getSweCommonWriter(k, writer, ctx.getPropertyFilter()) );
         
         // write if JSON is supported, otherwise print warning message
         if (resultWriter instanceof JsonDataWriterGson)
@@ -206,17 +228,51 @@ public class ObsBindingOmJson extends ResourceBindingJson<BigId, IObsData>
         writer.setSerializeNulls(true);
         return writer;
     }
+
+
+    protected DataStreamWriter resolveResultWriter(BigId dsID, JsonWriter writer)
+    {
+        if (dsID == null)
+            return null;
+
+        var resultWriter = resultWriters.get(dsID);
+        if (resultWriter != null)
+            return resultWriter;
+
+        if (missingDataStreams != null && missingDataStreams.contains(dsID))
+            return null;
+
+        resultWriter = getSweCommonWriter(dsID, writer, ctx.getPropertyFilter());
+        if (resultWriter != null)
+            resultWriters.put(dsID, resultWriter);
+        else
+        {
+            if (missingDataStreams == null)
+                missingDataStreams = new HashSet<>();
+            missingDataStreams.add(dsID);
+        }
+
+        return resultWriter;
+    }
     
     
     protected DataStreamWriter getSweCommonWriter(BigId dsID, JsonWriter writer, PropertyFilter propFilter)
     {
-        var dsInfo = obsStore.getDataStreams().get(new DataStreamKey(dsID));
+        if (dsID == null || obsStore == null)
+            return null;
+        var dataStreamStore = obsStore.getDataStreams();
+        if (dataStreamStore == null)
+            return null;
+        var dsInfo = dataStreamStore.get(new DataStreamKey(dsID));
         return getSweCommonWriter(dsInfo, writer, propFilter);
     }
     
     
     protected DataStreamWriter getSweCommonWriter(IDataStreamInfo dsInfo, JsonWriter writer, PropertyFilter propFilter)
-    {        
+    {
+        if (dsInfo == null || dsInfo.getRecordStructure() == null)
+            return null;
+
         if (!SWECommonUtils.allowNonBinaryFormat(dsInfo.getRecordStructure(), dsInfo.getRecordEncoding()))
             return new BinaryDataWriter();
         
@@ -245,6 +301,7 @@ public class ObsBindingOmJson extends ResourceBindingJson<BigId, IObsData>
     @Override
     public void startCollection() throws IOException
     {
+        isCollection = true;
         if (reader != null)
             startJsonCollection(reader);
         else

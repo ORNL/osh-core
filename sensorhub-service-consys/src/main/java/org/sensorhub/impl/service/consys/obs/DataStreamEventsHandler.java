@@ -20,6 +20,7 @@ import org.sensorhub.api.datastore.system.ISystemDescStore;
 import org.sensorhub.api.event.EventUtils;
 import org.sensorhub.impl.service.consys.InvalidRequestException;
 import org.sensorhub.impl.service.consys.HandlerContext;
+import org.sensorhub.impl.service.consys.ServiceErrors;
 import org.sensorhub.impl.service.consys.RestApiServlet.ResourcePermissions;
 import org.sensorhub.impl.service.consys.event.ResourceEventsHandler;
 import org.sensorhub.impl.service.consys.resource.RequestContext;
@@ -53,6 +54,8 @@ public class DataStreamEventsHandler extends ResourceEventsHandler<DataStreamEve
         {
             var sysId = ctx.getParentID();
             var sys = sysStore.getCurrentVersion(sysId);
+            if (sys == null)
+                throw ctx.getParentRef().id != null ? ServiceErrors.notFound(ctx.getParentRef().id) : ServiceErrors.notFound();
             topic = EventUtils.getSystemStatusTopicID(sys.getUniqueIdentifier());
         }
         else

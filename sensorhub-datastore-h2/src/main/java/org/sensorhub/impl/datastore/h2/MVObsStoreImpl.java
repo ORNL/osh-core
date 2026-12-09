@@ -207,7 +207,7 @@ public class MVObsStoreImpl implements IObsStore
             MVTimeSeriesKey key = new MVTimeSeriesKey(dataStreamID, Long.MAX_VALUE, Instant.MAX);
             MVTimeSeriesKey lastKey = obsSeriesMainIndex.floorKey(key);
             if (lastKey == null || lastKey.dataStreamID != dataStreamID)
-                return null;
+                return Stream.empty();
             resultTimeRange = Range.singleton(lastKey.resultTime);
         }
        

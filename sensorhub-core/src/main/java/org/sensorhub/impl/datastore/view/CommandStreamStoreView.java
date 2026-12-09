@@ -96,7 +96,7 @@ public class CommandStreamStoreView extends ReadOnlyDataStore<CommandStreamKey, 
             return null;
         
         var proc = delegate.get(key);
-        return viewFilter.test(proc) ? proc : null;
+        return proc != null && viewFilter.test(proc) ? proc : null;
     }
     
     

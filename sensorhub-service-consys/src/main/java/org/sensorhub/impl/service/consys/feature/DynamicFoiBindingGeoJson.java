@@ -74,38 +74,45 @@ public class DynamicFoiBindingGeoJson extends AbstractFeatureBindingGeoJson<IFea
                 geomProps = null;
                 
                 // try to load associated observations
-                var obsStream = db.getObservationStore().select(new ObsFilter.Builder()
+                try (var obsStream = db.getObservationStore().select(new ObsFilter.Builder()
                     .withLatestResult()
                     .withFois(idEncoders.getFoiIdEncoder().decodeID(bean.getId()))
-                    .build());
-                
-                obsStream.findFirst().ifPresent(Lambdas.checked(obs -> {
-                    var varPropsHelper = variablePropsHelpers.computeIfAbsent(obs.getDataStreamID(), k -> {
-                        var dsKey = new DataStreamKey(k);
-                        var dsInfo = db.getDataStreamStore().get(dsKey);
+                    .withLimit(1)
+                    .build()))
+                {
+                    obsStream.findFirst().ifPresent(Lambdas.checked(obs -> {
+                        var varPropsHelper = variablePropsHelpers.computeIfAbsent(obs.getDataStreamID(), k -> {
+                            var dsKey = new DataStreamKey(k);
+                            var dsInfo = db.getDataStreamStore().get(dsKey);
+                            if (dsInfo == null || dsInfo.getRecordStructure() == null)
+                                return null;
+                            
+                            var propsWrt = new DynamicPropsWriter(writer);
+                            propsWrt.setDataComponents(dsInfo.getRecordStructure());
+                            propsWrt.initProcessTree();
+                            
+                            var geomScanner = new DynamicGeomScanner();
+                            geomScanner.setDataComponents(dsInfo.getRecordStructure());
+                            geomScanner.initProcessTree();
+                            
+                            var helper = new VariableProps();
+                            helper.writer = propsWrt;
+                            if (geomScanner.hasGeom())
+                                helper.geomScanner = geomScanner;
+                            return helper;
+                        });
                         
-                        var propsWrt = new DynamicPropsWriter(writer);
-                        propsWrt.setDataComponents(dsInfo.getRecordStructure());
-                        propsWrt.initProcessTree();
+                        if (varPropsHelper == null)
+                            return;
                         
-                        var geomScanner = new DynamicGeomScanner();
-                        geomScanner.setDataComponents(dsInfo.getRecordStructure());
-                        geomScanner.initProcessTree();
-                        
-                        var helper = new VariableProps();
-                        helper.writer = propsWrt;
-                        if (geomScanner.hasGeom())
-                            helper.geomScanner = geomScanner;
-                        return helper;
-                    });
-                    
-                    // store result and associated writer
-                    // so we can write values later in feature properties object
-                    varPropsHelper.result = obs.getResult();
-                    variableProps.add(varPropsHelper);
-                    if (varPropsHelper.geomScanner != null)
-                        geomProps = varPropsHelper;
-                }));
+                        // store result and associated writer
+                        // so we can write values later in feature properties object
+                        varPropsHelper.result = obs.getResult();
+                        variableProps.add(varPropsHelper);
+                        if (varPropsHelper.geomScanner != null)
+                            geomProps = varPropsHelper;
+                    }));
+                }
                 
                 super.writeStandardGeoJsonProperties(writer, bean);
                 
