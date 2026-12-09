@@ -26,6 +26,7 @@ import org.sensorhub.api.data.ObsData;
 import org.sensorhub.api.datastore.obs.IObsStore;
 import org.sensorhub.impl.service.consys.ResourceParseException;
 import org.sensorhub.impl.service.consys.SWECommonUtils;
+import org.sensorhub.impl.service.consys.ServiceErrors;
 import org.sensorhub.impl.service.consys.obs.ObsHandler.ObsHandlerContextData;
 import org.sensorhub.impl.service.consys.resource.PropertyFilter;
 import org.sensorhub.impl.service.consys.resource.RequestContext;
@@ -52,7 +53,9 @@ public class ObsBindingSweCommon extends ResourceBinding<BigId, IObsData>
         super(ctx, idEncoders);
         this.contextData = (ObsHandlerContextData)ctx.getData();
         
-        var dsInfo = contextData.dsInfo;
+        var dsInfo = contextData != null ? contextData.dsInfo : null;
+        if (dsInfo == null || dsInfo.getRecordStructure() == null)
+            throw ServiceErrors.notFound();
         if (forReading)
         {
             var is = ctx.getInputStream();

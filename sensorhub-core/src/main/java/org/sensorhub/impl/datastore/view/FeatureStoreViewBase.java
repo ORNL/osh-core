@@ -95,7 +95,7 @@ public abstract class FeatureStoreViewBase<
             return null;
         
         var proc = delegate.get(key);
-        return viewFilter.test(proc) ? proc : null;
+        return proc != null && viewFilter.test(proc) ? proc : null;
     }
     
     

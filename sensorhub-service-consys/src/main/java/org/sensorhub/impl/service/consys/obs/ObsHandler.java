@@ -106,14 +106,21 @@ public class ObsHandler extends BaseResourceHandler<BigId, IObsData, ObsFilter, 
         ctx.setData(contextData);
         
         // try to fetch datastream since it's needed to configure binding
+        var parentRef = ctx.getParentRef();
         var dsID = ctx.getParentID();
-        if (dsID != null)
+        boolean isDataStreamParent = parentRef != null && parentRef.type instanceof DataStreamHandler;
+        if (dsID != null && (isDataStreamParent || parentRef.type == null))
+        {
             contextData.dsInfo = db.getDataStreamStore().get(new DataStreamKey(dsID));
+            if (isDataStreamParent && (contextData.dsInfo == null || contextData.dsInfo.getRecordStructure() == null))
+                throw parentRef.id != null ? ServiceErrors.notFound(parentRef.id) : ServiceErrors.notFound();
+        }
                 
         if (forReading)
         {
             // when ingesting obs, datastream should be known at this stage
-            Asserts.checkNotNull(contextData.dsInfo, IDataStreamInfo.class);
+            if (contextData.dsInfo == null || contextData.dsInfo.getRecordStructure() == null)
+                throw parentRef != null && parentRef.id != null ? ServiceErrors.notFound(parentRef.id) : ServiceErrors.notFound();
             
             // create transaction handler here so it can be reused multiple times
             contextData.dsID = dsID;
@@ -161,8 +168,10 @@ public class ObsHandler extends BaseResourceHandler<BigId, IObsData, ObsFilter, 
         
         if (format.isOneOf(ResourceFormat.JSON, ResourceFormat.OM_JSON))
             return new ObsBindingOmJson(ctx, idEncoders, forReading, dataStore);
-        else
+        else if (contextData.dsInfo != null)
             return new ObsBindingSweCommon(ctx, idEncoders, forReading, dataStore);
+        else
+            throw ServiceErrors.unsupportedFormat(format);
     }
     
     
@@ -237,6 +246,11 @@ public class ObsHandler extends BaseResourceHandler<BigId, IObsData, ObsFilter, 
         var dsID = ctx.getParentID();
         if (dsID == null)
             throw ServiceErrors.badRequest("Streaming is only supported on a specific datastream");
+
+        var parentRef = ctx.getParentRef();
+        if (parentRef != null && parentRef.type instanceof DataStreamHandler &&
+            db.getDataStreamStore().get(new DataStreamKey(dsID)) == null)
+            throw parentRef.id != null ? ServiceErrors.notFound(parentRef.id) : ServiceErrors.notFound();
         
         var queryParams = ctx.getParameterMap();
         var filter = getFilter(ctx.getParentRef(), queryParams, 0, Long.MAX_VALUE);
@@ -280,10 +294,23 @@ public class ObsHandler extends BaseResourceHandler<BigId, IObsData, ObsFilter, 
         // init event to obs converter
         var dsInfo = ((ObsHandlerContextData)ctx.getData()).dsInfo;
         var streamHandler = ctx.getStreamHandler();
+        if (dsInfo == null)
+        {
+            streamHandler.close();
+            return;
+        }
         
         // if FOI filter present, lookup acceptable feature IDs
-        var foiIDs = filter.getFoiFilter() != null ?
-            DataStoreUtils.selectFeatureIDs(db.getFoiStore(), filter.getFoiFilter()).collect(Collectors.toSet()) : null;
+        final java.util.Set<BigId> foiIDs;
+        if (filter.getFoiFilter() != null)
+        {
+            try (var foiStream = DataStoreUtils.selectFeatureIDs(db.getFoiStore(), filter.getFoiFilter()))
+            {
+                foiIDs = foiStream.collect(Collectors.toSet());
+            }
+        }
+        else
+            foiIDs = null;
         
         // create subscriber
         var subscriber = new Subscriber<ObsEvent>() {
@@ -300,15 +327,19 @@ public class ObsHandler extends BaseResourceHandler<BigId, IObsData, ObsFilter, 
                 // first publish latest obs if requested
                 if (includeLatest)
                 {
-                    db.getObservationStore().select(new ObsFilter.Builder()
+                    try (var latestStream = db.getObservationStore().select(new ObsFilter.Builder()
                         .withDataStreams(dsID)
                         .withFois(filter.getFoiFilter())
                         .withLatestResult()
-                        .build()).findFirst().ifPresent(latestObs -> {
+                        .withLimit(1)
+                        .build()))
+                    {
+                        latestStream.findFirst().ifPresent(latestObs -> {
                             latestObsTime = latestObs.getResultTime();
                             sendObs(latestObs);
                             needDedup = true;
                         });
+                    }
                 }
                 
                 // then request further obs
@@ -380,6 +411,11 @@ public class ObsHandler extends BaseResourceHandler<BigId, IObsData, ObsFilter, 
     {
         var streamHandler = ctx.getStreamHandler();
         var dsInfo = ((ObsHandlerContextData)ctx.getData()).dsInfo;
+        if (dsInfo == null)
+        {
+            streamHandler.close();
+            return;
+        }
         
         int batchSize = 100;
         var itemQueue = new ConcurrentLinkedQueue<Entry<BigId, IObsData>>();
@@ -395,7 +431,11 @@ public class ObsHandler extends BaseResourceHandler<BigId, IObsData, ObsFilter, 
             filter.getPhenomenonTime().getMin() : 
             filter.getResultTime().getMin();
         if (startTime == Instant.MIN)
-            startTime = dsInfo.getPhenomenonTimeRange().begin();
+        {
+            var timeRange = dsInfo.getPhenomenonTimeRange();
+            if (timeRange != null)
+                startTime = timeRange.begin();
+        }
         var requestStartTime = startTime.toEpochMilli();
         var requestSystemTime = System.currentTimeMillis();
         

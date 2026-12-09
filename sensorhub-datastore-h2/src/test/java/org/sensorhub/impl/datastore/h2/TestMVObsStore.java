@@ -148,4 +148,22 @@ public class TestMVObsStore extends AbstractTestObsStore<MVObsStoreImpl>
         }
     }
 
+
+    @Test
+    public void testSelectObservedFoisLatestResultOnDeletedDataStreamReturnsEmptyWithoutNpe() throws Exception
+    {
+        var dataStreamID = addSimpleDataStream(bigId(22), "deleted-output");
+        obsStore.getDataStreams().remove(new org.sensorhub.api.datastore.obs.DataStreamKey(dataStreamID));
+
+        ObsFilter latestFilter = new ObsFilter.Builder()
+            .withDataStreams(dataStreamID)
+            .withLatestResult()
+            .build();
+
+        try (var fois = obsStore.selectObservedFois(latestFilter))
+        {
+            assertEquals(0L, fois.count());
+        }
+    }
+
 }

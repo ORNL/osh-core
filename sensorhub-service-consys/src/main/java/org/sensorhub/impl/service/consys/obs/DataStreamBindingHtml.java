@@ -23,6 +23,7 @@ import org.sensorhub.api.data.IDataStreamInfo;
 import org.sensorhub.api.database.IObsSystemDatabase;
 import org.sensorhub.api.datastore.obs.DataStreamKey;
 import org.sensorhub.impl.service.consys.SWECommonUtils;
+import org.sensorhub.impl.service.consys.ServiceErrors;
 import org.sensorhub.impl.service.consys.resource.RequestContext;
 import org.sensorhub.impl.service.consys.resource.ResourceBindingHtml;
 import org.sensorhub.impl.service.consys.resource.ResourceFormat;
@@ -65,6 +66,8 @@ public class DataStreamBindingHtml extends ResourceBindingHtml<DataStreamKey, ID
         {
             // fetch parent system name
             var parentSys = db.getSystemDescStore().getCurrentVersion(ctx.getParentID());
+            if (parentSys == null)
+                throw ctx.getParentRef().id != null ? ServiceErrors.notFound(ctx.getParentRef().id) : ServiceErrors.notFound();
             this.collectionTitle = collectionTitle.replace("{}", parentSys.getName());
         }
         else
