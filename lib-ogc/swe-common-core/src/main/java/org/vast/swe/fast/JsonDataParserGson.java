@@ -17,6 +17,7 @@ package org.vast.swe.fast;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import org.vast.data.AbstractDataBlock;
@@ -26,6 +27,7 @@ import org.vast.data.DataBlockList;
 import org.vast.data.DataBlockMixed;
 import org.vast.util.Asserts;
 import org.vast.util.DateTimeFormat;
+import org.vast.util.ParserLimits;
 import org.vast.util.ReaderException;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
@@ -238,6 +240,9 @@ public class JsonDataParserGson extends AbstractDataParser
                 reader.nextNull();
             } else {
                 str = reader.nextString();
+                int maxLen = ParserLimits.maxStringLength();
+                if (str.length() > maxLen)
+                    throw new ReaderException("String length (" + str.length() + ") exceeds maximum allowed (" + maxLen + ")");
             }
             data.setStringValue(index, str);
         }
@@ -325,6 +330,9 @@ public class JsonDataParserGson extends AbstractDataParser
         {
             // resize array if var size
             int arraySize = getArraySize();
+            int maxElements = ParserLimits.maxCollectionElements();
+            if (arraySize < 0 || arraySize > maxElements)
+                throw new ReaderException("Array size (" + arraySize + ") exceeds maximum allowed (" + maxElements + ") at " + reader.getPath());
             if (varSizeArray != null)
                 updateArraySize(varSizeArray, arraySize);
             
@@ -386,6 +394,9 @@ public class JsonDataParserGson extends AbstractDataParser
             reader.beginObject();
             
             var itemName = reader.nextName();
+            int maxChoiceLen = ParserLimits.maxChoiceTokenLength();
+            if (itemName.length() > maxChoiceLen)
+                throw new ReaderException("Choice token length exceeds maximum allowed (" + maxChoiceLen + ") at " + reader.getPath());
             var selectedIndex = itemIndexes.get(itemName);
             if (selectedIndex == null)
                 throw new ReaderException(INVALID_CHOICE_MSG + itemName + " at " + reader.getPath());
@@ -465,6 +476,8 @@ public class JsonDataParserGson extends AbstractDataParser
                     int lvl = -1;
                     int numPoints = 0;
                     int numRings = 1;
+                    int totalCoords = 0;
+                    int maxCoords = ParserLimits.maxCollectionElements();
                     TDoubleList coordsList = null;
                     
                     do
@@ -475,6 +488,8 @@ public class JsonDataParserGson extends AbstractDataParser
                         {
                             reader.beginArray();
                             lvl++;
+                            if (lvl > ParserLimits.DEFAULT_MAX_GEOMETRY_NESTING_DEPTH)
+                                throw new ReaderException("Geometry coordinate nesting depth exceeds maximum allowed at " + reader.getPath());
                         }
                         else if (next == JsonToken.END_ARRAY)
                         {
@@ -484,6 +499,8 @@ public class JsonDataParserGson extends AbstractDataParser
                             {
                                 index ++;
                                 numRings++;
+                                if (numRings > maxCoords)
+                                    throw new ReaderException("Geometry ring count exceeds maximum allowed (" + maxCoords + ") at " + reader.getPath());
                             }
                             
                             // add coordinates to datablock
@@ -539,6 +556,8 @@ public class JsonDataParserGson extends AbstractDataParser
                             {
                                 if (reader.peek() != JsonToken.NUMBER)
                                     throw new ReaderException("Invalid coordinate value at " + reader.getPath());
+                                if (++totalCoords > maxCoords)
+                                    throw new ReaderException("Geometry coordinate count exceeds maximum allowed (" + maxCoords + ") at " + reader.getPath());
                                 coordsList.add(reader.nextDouble());
                                 dims++;
                             }
@@ -596,7 +615,7 @@ public class JsonDataParserGson extends AbstractDataParser
     @Override
     public void setInput(InputStream is) throws IOException
     {
-        this.reader = new JsonReader(new InputStreamReader(is));
+        this.reader = new JsonReader(new InputStreamReader(is, StandardCharsets.UTF_8));
     }
     
     

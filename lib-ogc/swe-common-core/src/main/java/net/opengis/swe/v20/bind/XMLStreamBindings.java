@@ -22,6 +22,7 @@ import javax.xml.stream.XMLStreamWriter;
 import org.vast.data.DateTimeOrDouble;
 import org.vast.data.EncodedValuesImpl;
 import org.vast.data.TextEncodingImpl;
+import org.vast.util.ParserLimits;
 import org.vast.unit.UnitParserUCUM;
 import net.opengis.AbstractXMLStreamBindings;
 import net.opengis.HrefResolverXML;
@@ -2843,11 +2844,15 @@ public class XMLStreamBindings extends AbstractXMLStreamBindings
         String val;
 
         // value
+        int maxElements = ParserLimits.maxCollectionElements();
+        int count = 0;
         do
         {
             found = checkElementName(reader, "value");
             if (found)
             {
+                if (++count > maxElements)
+                    throw new XMLStreamException("AllowedTokens value count exceeds maximum allowed (" + maxElements + ")");
                 val = reader.getElementText();
                 if (val != null)
                     bean.addValue(trimStringValue(val));
@@ -2953,11 +2958,15 @@ public class XMLStreamBindings extends AbstractXMLStreamBindings
         String val;
 
         // value
+        int maxElements = ParserLimits.maxCollectionElements();
+        int valueCount = 0;
         do
         {
             found = checkElementName(reader, "value");
             if (found)
             {
+                if (++valueCount > maxElements)
+                    throw new XMLStreamException("AllowedValues value count exceeds maximum allowed (" + maxElements + ")");
                 val = reader.getElementText();
                 if (val != null)
                     bean.addValue(getDoubleFromString(val));
@@ -2967,11 +2976,14 @@ public class XMLStreamBindings extends AbstractXMLStreamBindings
         while (found);
 
         // interval
+        int intervalCount = 0;
         do
         {
             found = checkElementName(reader, "interval");
             if (found)
             {
+                if (++intervalCount > maxElements)
+                    throw new XMLStreamException("AllowedValues interval count exceeds maximum allowed (" + maxElements + ")");
                 val = reader.getElementText();
                 if (val != null)
                     bean.addInterval(getDoubleArrayFromString(val));
@@ -3102,11 +3114,15 @@ public class XMLStreamBindings extends AbstractXMLStreamBindings
         String val;
 
         // value
+        int maxElements = ParserLimits.maxCollectionElements();
+        int timeValueCount = 0;
         do
         {
             found = checkElementName(reader, "value");
             if (found)
             {
+                if (++timeValueCount > maxElements)
+                    throw new XMLStreamException("AllowedTimes value count exceeds maximum allowed (" + maxElements + ")");
                 val = reader.getElementText();
                 if (val != null)
                     bean.addValue(getDateTimeOrDoubleFromString(val, isIso));
@@ -3116,11 +3132,14 @@ public class XMLStreamBindings extends AbstractXMLStreamBindings
         while (found);
 
         // interval
+        int timeIntervalCount = 0;
         do
         {
             found = checkElementName(reader, "interval");
             if (found)
             {
+                if (++timeIntervalCount > maxElements)
+                    throw new XMLStreamException("AllowedTimes interval count exceeds maximum allowed (" + maxElements + ")");
                 val = reader.getElementText();
                 if (val != null)
                     bean.addInterval(getDateTimeArrayFromString(val, isIso));

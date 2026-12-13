@@ -20,6 +20,7 @@ import java.util.Map;
 import org.vast.data.AbstractDataBlock;
 import org.vast.data.DataBlockList;
 import org.vast.data.DataBlockMixed;
+import org.vast.util.ParserLimits;
 import org.vast.util.ReaderException;
 import com.google.gson.stream.JsonReader;
 import net.opengis.swe.v20.DataArray;
@@ -120,6 +121,9 @@ public class JsonArrayDataParserGson extends JsonDataParserGson
             
             // resize array if var size
             int arraySize = getArraySize();
+            int maxElements = ParserLimits.maxCollectionElements();
+            if (arraySize < 0 || arraySize > maxElements)
+                throw new ReaderException("Array size (" + arraySize + ") exceeds maximum allowed (" + maxElements + ") at " + reader.getPath());
             if (varSizeArray != null)
                 updateArraySize(varSizeArray, arraySize);
             
@@ -163,7 +167,7 @@ public class JsonArrayDataParserGson extends JsonDataParserGson
             try
             {
                 arraySize = reader.nextInt();
-                if (arraySize < 0)
+                if (arraySize < 0 || arraySize > ParserLimits.maxCollectionElements())
                     throw new NumberFormatException();
                 return index;
             }
@@ -197,6 +201,9 @@ public class JsonArrayDataParserGson extends JsonDataParserGson
             beginRecordIfRoot(this);
             
             var itemName = reader.nextString();
+            int maxChoiceLen = ParserLimits.maxChoiceTokenLength();
+            if (itemName.length() > maxChoiceLen)
+                throw new ReaderException("Choice token length exceeds maximum allowed (" + maxChoiceLen + ") at " + reader.getPath());
             var selectedIndex = itemIndexes.get(itemName);
             if (selectedIndex == null)
                 throw new IllegalStateException(INVALID_CHOICE_MSG + itemName + " at " + reader.getPath());

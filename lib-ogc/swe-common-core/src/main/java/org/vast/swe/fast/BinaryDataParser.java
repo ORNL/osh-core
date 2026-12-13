@@ -28,6 +28,7 @@ import org.vast.swe.DataInputStreamBI;
 import org.vast.swe.DataInputStreamLI;
 import org.vast.swe.SWEHelper;
 import org.vast.util.Asserts;
+import org.vast.util.ParserLimits;
 import org.vast.util.ReaderException;
 import net.opengis.swe.v20.BinaryEncoding;
 import net.opengis.swe.v20.BinaryMember;
@@ -266,6 +267,9 @@ public class BinaryDataParser extends AbstractDataParser
         {
             // resize array if var size
             int arraySize = getArraySize();
+            int maxElements = ParserLimits.maxCollectionElements();
+            if (arraySize < 0 || arraySize > maxElements)
+                throw new ReaderException(INVALID_ARRAY_SIZE_MSG + arraySize);
             if (varSizeArray != null)
                 updateArraySize(varSizeArray, arraySize);
             
@@ -281,7 +285,7 @@ public class BinaryDataParser extends AbstractDataParser
         {
             super.process(data, index);
             arraySize = dataInput.readInt();
-            if (arraySize < 0)
+            if (arraySize < 0 || arraySize > ParserLimits.maxCollectionElements())
                 throw new ReaderException(INVALID_ARRAY_SIZE_MSG + arraySize);
             return index;
         }

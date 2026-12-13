@@ -139,6 +139,8 @@ public class SOSClient
      * True if we are streaming observations to a listener right now.
      */
     volatile boolean streamingStarted;
+    volatile HttpURLConnection activeHttpConnection;
+    volatile InputStream activeHttpStream;
     
     /**
      * Interface to be implemented by callers that want to receive streaming observation records.
@@ -426,11 +428,14 @@ public class SOSClient
     	while (streamingStarted) {
     		// First try to open up the HTTP connection for the GetRecord request.
     		boolean connectionSucceeded = false;
+            HttpURLConnection conn = null;
+            InputStream is = null;
     		try {
 	            log.debug("Initiating GetRecord request");
 	            grRequest.setConnectTimeOut((int) connectTimeout);
 	            // The next line will block until the first bytes come back from the server, or the timeout expires.
-	            HttpURLConnection conn = sosUtils.sendGetRequest(grRequest);
+	            conn = sosUtils.sendGetRequest(grRequest);
+                activeHttpConnection = conn;
 	            
 	            // Some types of errors end up falling through the sendGetRequest call above. For example, any
 	            // errors that return HTML, such as 401 and 403 errors. This happens because sendGetRequest calls
@@ -439,16 +444,20 @@ public class SOSClient
 	            // itself, for example).
 	            int responseCode = conn.getResponseCode();
 	            if ((responseCode / 100) != 2) {
-	            	// Interrupt ourselves so that the "if (Thread.interrupted())" below will get out.
+	            	// Stop cleanly and interrupt ourselves so that the "if (Thread.interrupted())" below will get out.
+                    streamingStarted = false;
+                    closeActiveHttpResources();
 	            	listener.stopped(StreamingStopReason.EXCEPTION, new IOException("Server returned " + responseCode + " response code."));
 	            	Thread.currentThread().interrupt();
 	            } else {
-		            InputStream is = new BufferedInputStream(conn.getInputStream());
+		            is = new BufferedInputStream(conn.getInputStream());
+                    activeHttpStream = is;
 		            parser.setInput(is);
 		            connectionSucceeded = true;
 	            }
     		} catch (Exception e) {
     			lastException = e;
+                closeActiveHttpResources();
     			log.error("Uncaught exception attempting to establish a connection for GetRecord request", e);
     		}
 
@@ -481,7 +490,9 @@ public class SOSClient
 	            } catch (Exception e) {
 	            	lastException = e;
 	            	log.error("Error while parsing SOS data stream", e);
-	            }
+	            } finally {
+                    closeActiveHttpResources();
+                }
         	}
 
         	// One last check for interrupted-ness to make sure we don't need to quit now.
@@ -531,16 +542,19 @@ public class SOSClient
     }
     
     private void connectWithWebSockets(String wsUriString, WebSocketListener webSocketListener) throws Exception {
-        // init WS client with optional auth
-        wsClient = new WebSocketClient();
+        URI wsUri = new URI(wsUriString);
+        // init WS client with optional auth (only permitted over encrypted wss:// transport)
         PasswordAuthentication auth = Authenticator.requestPasswordAuthentication(grRequest.getGetServer(), null, 0, null, null, null);
+        if (auth != null && !"wss".equalsIgnoreCase(wsUri.getScheme())) {
+            throw new IOException("Refusing to send Basic credentials over non-TLS WebSocket URI scheme: " + wsUri.getScheme());
+        }
+        wsClient = new WebSocketClient();
         if (auth != null) {
             wsClient.getHttpClient().getAuthenticationStore().addAuthenticationResult(
-                    new BasicAuthentication.BasicResult(new URI(wsUriString), auth.getUserName(), new String(auth.getPassword())));
+                    new BasicAuthentication.BasicResult(wsUri, auth.getUserName(), new String(auth.getPassword())));
         }
 
         wsClient.start();
-        URI wsUri = new URI(wsUriString);
         log.debug("Asynchronously connecting to {}", wsUriString);
         wsClient.connect(webSocketListener, wsUri);
     }
@@ -553,6 +567,7 @@ public class SOSClient
 				backgroundThreads.schedule(() -> connectWithWebSockets(parser, listener), delayBetweenStreamingRetryAttempts, TimeUnit.MILLISECONDS);
 	    	} else {
 	    		log.debug("Retry limit reached. Not scheduling websocket reconnect.");
+                streamingStarted = false;
 	    		listener.stopped(StreamingStopReason.EXCEEDED_MAX_RETRIES, null);
 	    		closeParser(parser);
 	    	}
@@ -561,10 +576,32 @@ public class SOSClient
     	}
     }
 
+    private void closeActiveHttpResources() {
+        InputStream stream = activeHttpStream;
+        activeHttpStream = null;
+        if (stream != null) {
+            try {
+                stream.close();
+            } catch (IOException e) {
+                log.trace("Cannot close active HTTP input stream", e);
+            }
+        }
+        HttpURLConnection conn = activeHttpConnection;
+        activeHttpConnection = null;
+        if (conn != null) {
+            try {
+                conn.disconnect();
+            } catch (Exception e) {
+                log.trace("Cannot disconnect active HTTP connection", e);
+            }
+        }
+    }
+
     public synchronized void stopStream()
     {
     	if (streamingStarted) {
 	        streamingStarted = false;
+            closeActiveHttpResources();
 	        
 	        if (wsClient != null)
 	        {
@@ -577,10 +614,6 @@ public class SOSClient
 	                log.trace("Cannot close websocket client", e);
 	            }
 	        }
-	        // Kill off any existing threads as best we can.
-	        // PENDING(CSD): The long polling HTTP client is not interrupted by this call.
-	        // So when the request eventually times out after 60 seconds, the thread will
-	        // either 
 	        backgroundThreads.shutdownNow();
 	        backgroundThreads = createNewExecutor();
     	}
@@ -659,6 +692,7 @@ public class SOSClient
             	int responseCode = upgradeException.getResponseStatusCode();
             	if ((responseCode == HttpServletResponse.SC_UNAUTHORIZED) || (responseCode == HttpServletResponse.SC_FORBIDDEN)) {
             		needRestart = false;
+                    streamingStarted = false;
                 	listener.stopped(StreamingStopReason.EXCEPTION, new IOException("Server returned " + responseCode + " response code."));
             	}
             }

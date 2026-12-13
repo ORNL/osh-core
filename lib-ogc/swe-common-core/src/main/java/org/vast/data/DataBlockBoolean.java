@@ -91,7 +91,10 @@ public class DataBlockBoolean extends AbstractDataBlock
     @Override
     public void setUnderlyingObject(Object obj)
     {
+        if (!(obj instanceof boolean[]))
+            throw new IllegalArgumentException("Expected boolean[] underlying object");
     	this.primitiveArray = (boolean[])obj;
+        this.startIndex = 0;
         this.atomCount = primitiveArray.length;
     }
 	

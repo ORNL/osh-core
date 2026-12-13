@@ -26,6 +26,7 @@ import org.vast.ogc.xlink.XlinkUtils;
 import org.vast.swe.SWEConstants;
 import org.vast.util.Asserts;
 import org.vast.util.DateTimeFormat;
+import org.vast.util.ParserLimits;
 import org.vast.util.TimeExtent;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -840,11 +841,16 @@ public class GeoJsonBindings
     public void readCoordinates(JsonReader reader, LineString geom) throws IOException
     {
         int numDims = 0;
+        int maxCoords = ParserLimits.maxCollectionElements();
         
         reader.beginArray();
         TDoubleArrayList posList = new TDoubleArrayList(10);
         while (reader.hasNext())
+        {
             numDims = readCoordinates(reader, posList, numDims);
+            if (posList.size() > maxCoords)
+                throw new IOException("GeoJSON LineString coordinate count exceeds maximum allowed (" + maxCoords + ")");
+        }
         reader.endArray();
         
         geom.setPosList(posList.toArray());
@@ -855,11 +861,18 @@ public class GeoJsonBindings
     public void readCoordinates(JsonReader reader, Polygon geom) throws IOException
     {
         int numDims = 0;
+        int maxRings = ParserLimits.maxCollectionElements();
+        int ringCount = 0;
         
         reader.beginArray();
         numDims = readLinearRing(reader, geom, false, numDims);
+        ringCount++;
         while (reader.hasNext())
+        {
+            if (++ringCount > maxRings)
+                throw new IOException("GeoJSON Polygon ring count exceeds maximum allowed (" + maxRings + ")");
             numDims = readLinearRing(reader, geom, true, numDims);
+        }
         
         reader.endArray();
     }
@@ -868,11 +881,16 @@ public class GeoJsonBindings
     public int readLinearRing(JsonReader reader, Polygon geom, boolean interior, int prevNumDims) throws IOException
     {
         int numDims = 0;
+        int maxCoords = ParserLimits.maxCollectionElements();
         
         reader.beginArray();
         TDoubleArrayList posList = new TDoubleArrayList(10);
         while (reader.hasNext())
+        {
             numDims = readCoordinates(reader, posList, numDims);
+            if (posList.size() > maxCoords)
+                throw new IOException("GeoJSON LinearRing coordinate count exceeds maximum allowed (" + maxCoords + ")");
+        }
         reader.endArray();
         
         LinearRing ring = factory.newLinearRing();

@@ -294,10 +294,10 @@ public class XMLDocument
     }
 
 
-    private static void configureSecureDocumentBuilderFactory(DocumentBuilderFactory factory)
+    private static void configureSecureDocumentBuilderFactory(DocumentBuilderFactory factory) throws ParserConfigurationException
     {
         setFeatureSafely(factory, XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        setFeatureSafely(factory, "http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         setFeatureSafely(factory, "http://xml.org/sax/features/external-general-entities", false);
         setFeatureSafely(factory, "http://xml.org/sax/features/external-parameter-entities", false);
         setFeatureSafely(factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);

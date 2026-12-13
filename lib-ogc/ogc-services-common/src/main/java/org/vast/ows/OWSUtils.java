@@ -78,7 +78,7 @@ public class OWSUtils extends OWSCommonUtils
 	public static final String WPS = "WPS";	
 	public static final String SLD = "SLD";
     
-	protected static final String UNSUPPORTED_SPEC_MSG = "No support for ";
+	protected static final String UNSUPPORTED_SPEC_MSG = "Unsupported service request or specification";
 	protected static final String INVALID_ENDPOINT_MSG = "No Endpoint URL specified in request object";
 	protected static final String IO_ERROR_MSG = "I/O Error while sending request: ";
 	protected static final String SERVER_ERROR_MSG = "Exception received from server";
@@ -173,8 +173,9 @@ public class OWSUtils extends OWSCommonUtils
         }
         catch (IllegalStateException e)
         {
-            String spec = request.service + " " + request.operation + " v" + request.version;
-        	throw new OWSException(UNSUPPORTED_SPEC_MSG + spec, e);
+            if (log.isDebugEnabled())
+                log.debug("Unsupported XML query specification: {} {} v{}", request.service, request.operation, request.version, e);
+        	throw new OWSException(UNSUPPORTED_SPEC_MSG, e);
         }
     }
     
@@ -275,8 +276,9 @@ public class OWSUtils extends OWSCommonUtils
         }
         catch (IllegalStateException e)
         {
-            String spec = request.service + " " + request.operation + " v" + request.version;
-            throw new OWSException(UNSUPPORTED_SPEC_MSG + spec, e);
+            if (log.isDebugEnabled())
+                log.debug("Unsupported URL query specification: {} {} v{}", request.service, request.operation, request.version, e);
+            throw new OWSException(UNSUPPORTED_SPEC_MSG, e);
         }
     }
     
@@ -351,8 +353,9 @@ public class OWSUtils extends OWSCommonUtils
         }
         catch (IllegalStateException e)
         {
-        	String spec = request.service + " " + request.operation + " v" + request.version;
-        	throw new OWSException(UNSUPPORTED_SPEC_MSG + spec, e);
+            if (log.isDebugEnabled())
+                log.debug("Unsupported query writer specification: {} {} v{}", request.service, request.operation, request.version, e);
+        	throw new OWSException(UNSUPPORTED_SPEC_MSG, e);
         }
     }
 
@@ -376,8 +379,9 @@ public class OWSUtils extends OWSCommonUtils
         }
         catch (IllegalStateException e)
         {
-        	String spec = request.service + " " + request.operation + " v" + request.version;
-        	throw new OWSException(UNSUPPORTED_SPEC_MSG + spec, e);
+            if (log.isDebugEnabled())
+                log.debug("Unsupported query writer specification: {} {} v{}", request.service, request.operation, request.version, e);
+        	throw new OWSException(UNSUPPORTED_SPEC_MSG, e);
         }
     }
     
@@ -468,8 +472,9 @@ public class OWSUtils extends OWSCommonUtils
         }
         catch (IllegalStateException e)
         {
-            String spec = serviceType + " " + responseType + " v" + version;
-        	throw new OWSException(UNSUPPORTED_SPEC_MSG + spec, e);
+            if (log.isDebugEnabled())
+                log.debug("Unsupported XML response specification: {} {} v{}", serviceType, responseType, version, e);
+        	throw new OWSException(UNSUPPORTED_SPEC_MSG, e);
         }
     }
     
@@ -517,8 +522,9 @@ public class OWSUtils extends OWSCommonUtils
 	    }
 	    catch (IllegalStateException e)
 	    {
-	    	String spec = response.service + " " + response.messageType + " v" + version;
-	    	throw new OWSException(UNSUPPORTED_SPEC_MSG + spec, e);
+            if (log.isDebugEnabled())
+                log.debug("Unsupported XML response writer specification: {} {} v{}", response.service, response.messageType, version, e);
+	    	throw new OWSException(UNSUPPORTED_SPEC_MSG, e);
 	    }
 	}
 	

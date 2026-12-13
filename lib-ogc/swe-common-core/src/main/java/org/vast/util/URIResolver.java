@@ -22,6 +22,8 @@ package org.vast.util;
 
 import java.io.*;
 import java.net.*;
+import java.util.Locale;
+import java.util.Set;
 
 
 /**
@@ -36,6 +38,11 @@ import java.net.*;
  * */
 public class URIResolver
 {
+    public static final String ALLOW_REMOTE_URI_PROP = "org.vast.util.allowRemoteUriResolution";
+    private static final Set<String> ALLOWED_LOCAL_SCHEMES = Set.of(
+        "file", "jar", "jrt", "bundle", "bundleresource", "resource"
+    );
+
     URI uri, baseUri, resolvedUri;
     URL url;
     
@@ -63,6 +70,12 @@ public class URIResolver
     public InputStream openStream() throws IOException
     {
         resolveToUrl();
+        String scheme = url.getProtocol() != null ? url.getProtocol().toLowerCase(Locale.ROOT) : "";
+        if (!ALLOWED_LOCAL_SCHEMES.contains(scheme) && !Boolean.getBoolean(ALLOW_REMOTE_URI_PROP))
+        {
+            throw new IOException("Blocked URI stream scheme '" + scheme
+                + "' (enable " + ALLOW_REMOTE_URI_PROP + "=true only when remote resolution is explicitly required)");
+        }
         return url.openStream();
     }
     
@@ -80,9 +93,10 @@ public class URIResolver
         }
         catch (MalformedURLException e)
         {
-            if (uri.getScheme().equals("urn"))
+            URI effectiveUri = uri != null ? uri : resolvedUri;
+            if (effectiveUri != null && "urn".equals(effectiveUri.getScheme()))
             {
-                String path = uri.getSchemeSpecificPart();
+                String path = effectiveUri.getSchemeSpecificPart();
                 //String fragment = uri.getFragment();
                 
                 // TODO use a resource file for local and dns for delegated
@@ -121,7 +135,7 @@ public class URIResolver
             }
             else
             {
-                throw new IOException("Unsupported URI scheme: " + uri.getScheme());
+                throw new IOException("Unsupported URI scheme: " + (effectiveUri != null ? effectiveUri.getScheme() : "null"));
             }
         }
         

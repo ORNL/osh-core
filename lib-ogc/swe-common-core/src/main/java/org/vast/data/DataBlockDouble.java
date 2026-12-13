@@ -89,7 +89,10 @@ public class DataBlockDouble extends AbstractDataBlock
     @Override
     public void setUnderlyingObject(Object obj)
     {
+        if (!(obj instanceof double[]))
+            throw new IllegalArgumentException("Expected double[] underlying object");
     	this.primitiveArray = (double[])obj;
+        this.startIndex = 0;
         this.atomCount = primitiveArray.length;
     }
 	

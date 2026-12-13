@@ -16,6 +16,7 @@ package org.vast.data;
 
 import java.util.List;
 import org.vast.util.Asserts;
+import org.vast.util.ParserLimits;
 import net.opengis.swe.v20.BinaryBlock;
 import net.opengis.swe.v20.Count;
 import net.opengis.swe.v20.DataArray;
@@ -123,9 +124,10 @@ public class DataArrayImpl extends AbstractArrayImpl
             }
             else
             {
-            	atomCountDiff = childAtomCountDiff * arraySize;
+            	atomCountDiff = Math.multiplyExact(childAtomCountDiff, arraySize);
             	AbstractDataBlock childBlock = getArrayComponent().dataBlock;
-	            childBlock.resize(childBlock.atomCount * arraySize);
+                int resizedAtoms = ParserLimits.checkArrayAllocation(childBlock.atomCount, arraySize);
+	            childBlock.resize(resizedAtoms);
 	            dataBlock.setUnderlyingObject(childBlock.getUnderlyingObject());
 	            dataBlock.atomCount = childBlock.atomCount;
 	            setData(dataBlock);
@@ -314,14 +316,14 @@ public class DataArrayImpl extends AbstractArrayImpl
             if (encodingInfo != null && ((BinaryBlock)encodingInfo).getCompression() != null) // && keepCompressed)
             {
                 newBlock = new DataBlockCompressed();
-                newSize = childBlock.atomCount * arraySize;
+                newSize = ParserLimits.checkArrayAllocation(childBlock.atomCount, arraySize);
             }
             
     	    // if child is parallel block, create bigger parallel block
             else if (childBlock instanceof DataBlockParallel)
 	        {
 	        	newBlock = childBlock.copy();
-                newSize = childBlock.atomCount * arraySize;
+                newSize = ParserLimits.checkArrayAllocation(childBlock.atomCount, arraySize);
 	        }
             
             // if child is tuple block, create parallel block
@@ -329,13 +331,14 @@ public class DataArrayImpl extends AbstractArrayImpl
             {
                 DataBlockParallel parallelBlock = new DataBlockParallel();
                 parallelBlock.blockArray = ((DataBlockTuple)childBlock).blockArray;
-                newSize = childBlock.atomCount * arraySize;
+                newSize = ParserLimits.checkArrayAllocation(childBlock.atomCount, arraySize);
                 newBlock = parallelBlock;
             }
             
             // if child is mixed block, create list block
             else if (childBlock instanceof DataBlockMixed)
             {
+                ParserLimits.checkCollectionSize(arraySize, "DataArray element count");
                 DataBlockList blockList = new DataBlockList(false);
                 blockList.add(childBlock.copy());
                 newBlock = blockList;
@@ -346,7 +349,7 @@ public class DataArrayImpl extends AbstractArrayImpl
 	        else
 	        {
 	        	newBlock = childBlock.copy();
-                newSize = childBlock.atomCount * arraySize;
+                newSize = ParserLimits.checkArrayAllocation(childBlock.atomCount, arraySize);
 	        }
 	        
 	        newBlock.resize(newSize);
@@ -377,10 +380,14 @@ public class DataArrayImpl extends AbstractArrayImpl
      */
     protected void resizeDataBlock(int oldArraySize, int newArraySize)
     {
+        if (newArraySize < 0)
+            throw new IllegalArgumentException("Invalid array size: " + newArraySize);
+
     	if (dataBlock != null)
         {
             if (dataBlock instanceof DataBlockList)
             {
+                ParserLimits.checkCollectionSize(newArraySize, "DataArray element count");
             	if (dataBlock.atomCount == 0)
             	{
             		AbstractDataBlock childBlock = getArrayComponent().createDataBlock();
@@ -390,7 +397,7 @@ public class DataArrayImpl extends AbstractArrayImpl
             }
             else
             {
-            	this.scalarCount = getArrayComponent().scalarCount * newArraySize;
+            	this.scalarCount = ParserLimits.checkArrayAllocation(getArrayComponent().scalarCount, newArraySize);
             			
             	dataBlock.resize(scalarCount);
             	
@@ -405,7 +412,7 @@ public class DataArrayImpl extends AbstractArrayImpl
     	
     	// update parent atom count
         if (parent != null && dataBlock != null)
-            parent.updateAtomCount(getArrayComponent().scalarCount * (newArraySize - oldArraySize));
+            parent.updateAtomCount(Math.multiplyExact(getArrayComponent().scalarCount, newArraySize - oldArraySize));
     }
     
     

@@ -38,6 +38,7 @@ import org.vast.data.BinaryBlockImpl;
 import org.vast.data.BinaryComponentImpl;
 import org.vast.data.DataBlockCompressed;
 import org.vast.data.DataChoiceImpl;
+import org.vast.util.ParserLimits;
 import org.vast.util.ReaderException;
 
 
@@ -119,7 +120,11 @@ public class BinaryDataParser extends AbstractDataParser
 			// of the whole block size and send it directly.
 			else
 			{
-				int size = (int)((BinaryEncoding)dataEncoding).getByteLength();		
+				long rawSize = ((BinaryEncoding)dataEncoding).getByteLength();
+				int maxBlock = ParserLimits.maxBinaryBlockBytes();
+				if (rawSize <= 0 || rawSize > maxBlock)
+					throw new ReaderException("Binary block length (" + rawSize + ") out of allowed range (1.." + maxBlock + ")");
+				int size = (int)rawSize;		
 				int byteLeft = size;
 				int byteRead = 0;
 				byte [] buffer = new byte[size];
@@ -393,6 +398,9 @@ public class BinaryDataParser extends AbstractDataParser
             {
                 // read block size
                 int blockSize = dataInput.readInt();
+                int maxBlock = ParserLimits.maxBinaryBlockBytes();
+                if (blockSize < 0 || blockSize > maxBlock)
+                    throw new ReaderException("Compressed binary block size (" + blockSize + ") exceeds maximum allowed (" + maxBlock + ")");
                 byte[] bytes = new byte[blockSize];
                 dataInput.readFully(bytes);
                 dataBlock.setUnderlyingObject(bytes);

@@ -39,8 +39,9 @@ import org.slf4j.LoggerFactory;
  * by accumulating events in a queue and dispatching each one in their own loop,
  * thus avoiding recursive calls to publish while iterating.
  * </p><p>
- * We use weak references in the main list of listeners to prevent memory leaks in
- * cases where listeners forget to unregister themselves.
+ * Listeners are held by strong references; callers must invoke
+ * {@link #unregisterListener(IEventListener)} during teardown to release
+ * references cleanly.
  * </p>
  *
  * @author Alex Robin
@@ -49,17 +50,44 @@ import org.slf4j.LoggerFactory;
 public class BasicEventHandler implements IEventHandler
 {
     static final Logger log = LoggerFactory.getLogger(BasicEventHandler.class);
-    
+    public static final int DEFAULT_MAX_LISTENERS = 10_000;
+    public static final int DEFAULT_MAX_EVENT_QUEUE_SIZE = 65_536;
+    private static final long DROP_WARNING_INTERVAL_NANOS = 10_000_000_000L;
+
+    final int maxListeners;
+    final int maxEventQueueSize;
     List<IEventListener> listeners = new ArrayList<>();
     Deque<Event> eventQueue = new LinkedBlockingDeque<>();
     boolean inPublish = false;
+    long droppedEventCount = 0;
+    long lastDropWarnNanos = 0;
+
+    public BasicEventHandler()
+    {
+        this(DEFAULT_MAX_LISTENERS, DEFAULT_MAX_EVENT_QUEUE_SIZE);
+    }
+
+    BasicEventHandler(int maxListeners, int maxEventQueueSize)
+    {
+        if (maxListeners <= 0)
+            throw new IllegalArgumentException("maxListeners must be positive");
+        if (maxEventQueueSize <= 0)
+            throw new IllegalArgumentException("maxEventQueueSize must be positive");
+        this.maxListeners = maxListeners;
+        this.maxEventQueueSize = maxEventQueueSize;
+    }
     
     
     @Override
     public synchronized void registerListener(IEventListener listener)
     {
-        if (!listeners.contains(listener))
-            listeners.add(listener);
+        if (listener == null)
+            return;
+        if (listeners.contains(listener))
+            return;
+        if (listeners.size() >= maxListeners)
+            throw new IllegalStateException("Maximum event listener capacity (" + maxListeners + ") reached");
+        listeners.add(listener);
     }
 
 
@@ -80,6 +108,18 @@ public class BasicEventHandler implements IEventHandler
             // outside this monitor and cannot invert lock order with module/UI locks.
             if (inPublish)
             {
+                if (eventQueue.size() >= maxEventQueueSize)
+                {
+                    eventQueue.pollFirst();
+                    droppedEventCount++;
+                    long now = System.nanoTime();
+                    if (lastDropWarnNanos == 0 || now - lastDropWarnNanos >= DROP_WARNING_INTERVAL_NANOS)
+                    {
+                        lastDropWarnNanos = now;
+                        log.warn("BasicEventHandler event queue reached capacity ({}); dropped {} oldest queued event(s)",
+                            maxEventQueueSize, droppedEventCount);
+                    }
+                }
                 eventQueue.addLast(e);
                 return;
             }

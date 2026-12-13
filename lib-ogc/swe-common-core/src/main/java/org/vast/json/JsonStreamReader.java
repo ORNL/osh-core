@@ -26,6 +26,7 @@ import javax.xml.namespace.NamespaceContext;
 import javax.xml.namespace.QName;
 import javax.xml.stream.Location;
 import javax.xml.stream.XMLStreamReader;
+import org.vast.util.ParserLimits;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 
@@ -208,6 +209,9 @@ public class JsonStreamReader implements XMLStreamReader, JsonConstants
                             reader.peek() != JsonToken.BEGIN_ARRAY &&
                             isXmlAttribute(nextName))
                         {
+                            int maxAtts = ParserLimits.maxJsonAttributes();
+                            if (attNames.size() >= maxAtts)
+                                throw new JsonStreamException("JSON attribute count exceeds maximum allowed (" + maxAtts + ")");
                             if (nextName.charAt(0) == ATT_PREFIX)
                                 nextName = nextName.substring(1);
                             attNames.add(nextName);
@@ -247,6 +251,9 @@ public class JsonStreamReader implements XMLStreamReader, JsonConstants
                         else if (currentContext.isArray && isValueArray(currentContext.eltName))
                         {
                             // add to value buffer
+                            int maxLen = ParserLimits.maxStringLength();
+                            if (valueBuilder.length() + val.length() + 1 > maxLen)
+                                throw new JsonStreamException("JSON value buffer length exceeds maximum allowed (" + maxLen + ")");
                             valueBuilder.append(val).append(' ');
                             // finish start element tag if we reached end of array
                             if (reader.peek() == JsonToken.END_ARRAY)

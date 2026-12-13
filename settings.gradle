@@ -13,8 +13,6 @@ include 'sensorhub-utils-kryo'
 include 'sensorhub-datastore-h2'
 include 'sensorhub-service-swe'
 include 'sensorhub-service-consys'
-include 'sensorhub-webui-core'
-include 'sensorhub-webui-widgetset'
 
 
 project(':swe-common-core').projectDir = "$rootDir/lib-ogc/swe-common-core" as File
@@ -24,4 +22,3 @@ project(':ogc-services-common').projectDir = "$rootDir/lib-ogc/ogc-services-comm
 project(':ogc-services-swe').projectDir = "$rootDir/lib-ogc/ogc-services-swe" as File
 project(':ogc-services-sos').projectDir = "$rootDir/lib-ogc/ogc-services-sos" as File
 project(':ogc-services-sps').projectDir = "$rootDir/lib-ogc/ogc-services-sps" as File
-project(':sensorhub-webui-widgetset').projectDir = "$rootDir/sensorhub-webui-core/widgetset" as File

@@ -133,6 +133,11 @@ public class Unit implements Serializable
      */
     public void power(double power)
     {
+        if (!Double.isFinite(power) || Math.abs(power) > 300.0)
+            throw new IllegalArgumentException("Unit exponent out of allowed range: " + power);
+        double newScale = Math.pow(this.scaleToSI, power);
+        if (!Double.isFinite(newScale))
+            throw new IllegalArgumentException("Unit scale overflow for exponent: " + power);
         this.meter *= power;
         this.kilogram *= power;
         this.second *= power;
@@ -142,7 +147,7 @@ public class Unit implements Serializable
         this.mole *= power;
         this.candela *= power;
         this.pi *= power;        
-        this.scaleToSI = Math.pow(this.scaleToSI, power);
+        this.scaleToSI = newScale;
     }
     
     
