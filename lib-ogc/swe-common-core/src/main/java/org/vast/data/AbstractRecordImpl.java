@@ -147,18 +147,26 @@ public abstract class AbstractRecordImpl<ComponentType extends DataComponent> ex
 		// also assign dataBlock to children
     	if (dataBlock instanceof DataBlockParallel)
     	{
+            AbstractDataBlock[] blocks = ((DataBlockParallel)dataBlock).blockArray;
+            if (blocks == null || blocks.length < fieldList.size())
+                throw new IllegalArgumentException("DataBlockParallel block count (" + (blocks == null ? 0 : blocks.length)
+                    + ") is smaller than record field count (" + fieldList.size() + ")");
     		for (int i = 0; i < fieldList.size(); i++)
     		{
-    			AbstractDataBlock childBlock = ((DataBlockParallel)dataBlock).blockArray[i].copy();
+    			AbstractDataBlock childBlock = blocks[i].copy();
     			childBlock.startIndex = ((DataBlockParallel)dataBlock).startIndex;
     			((AbstractDataComponentImpl)fieldList.get(i)).setData(childBlock);
     		}
     	}
         else if (dataBlock instanceof DataBlockMixed)
         {
+            AbstractDataBlock[] blocks = ((DataBlockMixed)dataBlock).blockArray;
+            if (blocks == null || blocks.length < fieldList.size())
+                throw new IllegalArgumentException("DataBlockMixed block count (" + (blocks == null ? 0 : blocks.length)
+                    + ") is smaller than record field count (" + fieldList.size() + ")");
             for (int i = 0; i < fieldList.size(); i++)
             {
-                AbstractDataBlock childBlock = ((DataBlockMixed)dataBlock).blockArray[i];
+                AbstractDataBlock childBlock = blocks[i];
                 ((AbstractDataComponentImpl)fieldList.get(i)).setData(childBlock);
             }
         }
@@ -330,6 +338,9 @@ public abstract class AbstractRecordImpl<ComponentType extends DataComponent> ex
         if (!(this.dataBlock instanceof DataBlockMixed))
             throw new IllegalStateException("Can only update a DataBlockMixed");
         var dataBlk = (DataBlockMixed)this.dataBlock;
+        if (dataBlk.blockArray == null || dataBlk.blockArray.length < groupSize)
+            throw new IllegalArgumentException("DataBlockMixed block count (" + (dataBlk.blockArray == null ? 0 : dataBlk.blockArray.length)
+                + ") is smaller than record field count (" + groupSize + ")");
         dataBlk.atomCount = 0;
         
         for (int i=0; i<groupSize; i++)

@@ -179,15 +179,22 @@ public class AbstractGeometryImpl extends AbstractGMLImpl implements AbstractGeo
     
     protected static Envelope addCoordinatesToEnvelope(Envelope env, double[] coords, int nDims)
     {
+        double[] lc;
+        double[] uc;
         if (env == null)
         {
             env = new EnvelopeImpl(nDims);
-            Arrays.fill(env.getLowerCorner(), Double.POSITIVE_INFINITY);
-            Arrays.fill(env.getUpperCorner(), Double.NEGATIVE_INFINITY);
+            lc = new double[nDims];
+            uc = new double[nDims];
+            Arrays.fill(lc, Double.POSITIVE_INFINITY);
+            Arrays.fill(uc, Double.NEGATIVE_INFINITY);
+        }
+        else
+        {
+            lc = env.getLowerCorner();
+            uc = env.getUpperCorner();
         }
         
-        double[] lc = env.getLowerCorner();
-        double[] uc = env.getUpperCorner();
         int dim = 0;
         for (double val: coords)
         {
@@ -202,6 +209,8 @@ public class AbstractGeometryImpl extends AbstractGMLImpl implements AbstractGeo
                 dim = 0;
         }
         
+        env.setLowerCorner(lc);
+        env.setUpperCorner(uc);
         return env;
     }
 }

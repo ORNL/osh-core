@@ -21,6 +21,7 @@ import java.util.Deque;
 import java.util.LinkedList;
 import java.util.Map.Entry;
 import org.vast.util.Asserts;
+import org.vast.util.ParserLimits;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.google.gson.stream.JsonReader;
@@ -59,6 +60,9 @@ public class JsonReaderWithBuffer extends JsonReader
     public void buffer(String name)
     {
         replaying = false;
+        int maxMembers = ParserLimits.maxBufferedJsonMembers();
+        if (bufferedMembers.size() >= maxMembers)
+            throw new IllegalStateException("Buffered JSON member count exceeds maximum allowed (" + maxMembers + ")");
         
         var entry = new SimpleEntry<>(name, JsonParser.parseReader(delegate));
         bufferedMembers.addLast(entry);

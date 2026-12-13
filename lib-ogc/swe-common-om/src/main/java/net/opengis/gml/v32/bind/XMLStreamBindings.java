@@ -21,6 +21,7 @@ import javax.xml.namespace.QName;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.stream.XMLStreamWriter;
+import org.vast.util.ParserLimits;
 import net.opengis.AbstractXMLStreamBindings;
 import net.opengis.OgcProperty;
 import net.opengis.OgcPropertyImpl;
@@ -1170,6 +1171,7 @@ public class XMLStreamBindings extends AbstractXMLStreamBindings
         {
             ArrayList<double[]> tmpList = new ArrayList<double[]>();
             int arraySize = 0;
+            int maxCoords = ParserLimits.maxCollectionElements();
             
             do
             {
@@ -1180,6 +1182,8 @@ public class XMLStreamBindings extends AbstractXMLStreamBindings
                     if (pos != null)
                     {
                         double[] values = getDoubleArrayFromString(pos);
+                        if ((long)arraySize + values.length > maxCoords)
+                            throw new XMLStreamException("GML coordinate count exceeds maximum allowed (" + maxCoords + ")");
                         arraySize += values.length;
                         tmpList.add(values);
                     }
@@ -1319,11 +1323,15 @@ public class XMLStreamBindings extends AbstractXMLStreamBindings
         }
         
         // interior
+        int interiorCount = 0;
+        int maxRings = ParserLimits.maxCollectionElements();
         do
         {
             found = checkElementName(reader, "interior");
             if (found)
             {
+                if (++interiorCount > maxRings)
+                    throw new XMLStreamException("GML Polygon interior ring count exceeds maximum allowed (" + maxRings + ")");
                 reader.nextTag();
                 LinearRing interior = this.readLinearRing(reader);
                 if (interior != null)

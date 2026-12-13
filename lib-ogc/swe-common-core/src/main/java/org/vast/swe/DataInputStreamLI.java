@@ -26,6 +26,7 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import org.vast.cdm.common.DataInputExt;
+import org.vast.util.ParserLimits;
 
 
 /**
@@ -178,9 +179,16 @@ public class DataInputStreamLI extends FilterInputStream implements DataInputExt
     public String readASCII() throws IOException
 	{
 		int val;
+		int maxLen = ParserLimits.maxStringLength();
 		StringBuilder buf = new StringBuilder();
-		while ((val = in.read()) != 0) 
+		while ((val = in.read()) != 0)
+		{
+		    if (val < 0)
+		        throw new EOFException("Unexpected end of stream while reading null-terminated ASCII string");
+		    if (buf.length() >= maxLen)
+		        throw new IOException("ASCII string length exceeds maximum allowed (" + maxLen + ")");
 		    buf.append((char)val);
+		}
 		
 		return buf.toString();
 	}

@@ -21,6 +21,7 @@
 package org.vast.unit;
 
 import java.net.URL;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -294,6 +295,8 @@ public class UnitParserUCUM implements UnitParser
     }
 
 
+    private static final double MAX_ABS_EXPONENT = 300.0;
+
     private static void parsePower10(String token, Unit uom)
     {
         int powerCharPos = token.indexOf('*');
@@ -302,11 +305,17 @@ public class UnitParserUCUM implements UnitParser
         
         String powString = token.substring(powerCharPos+1);
         double power = Double.parseDouble(powString);
+        if (!Double.isFinite(power) || Math.abs(power) > MAX_ABS_EXPONENT)
+            throw new IllegalArgumentException("Power-of-10 exponent out of allowed range: " + powString);
         
-        if (token.charAt(0) == '/')
-            uom.scaleToSI /= Math.pow(10, power);
-        else
-            uom.scaleToSI *= Math.pow(10, power);
+        double factor = Math.pow(10.0, power);
+        if (!Double.isFinite(factor) || factor == 0.0)
+            throw new IllegalArgumentException("Power-of-10 scale factor overflow/underflow: " + powString);
+
+        double updated = (token.charAt(0) == '/') ? (uom.scaleToSI / factor) : (uom.scaleToSI * factor);
+        if (!Double.isFinite(updated))
+            throw new IllegalArgumentException("Computed unit scale factor overflow: " + token);
+        uom.scaleToSI = updated;
     }
 
 
@@ -337,7 +346,7 @@ public class UnitParserUCUM implements UnitParser
 
     public static Map<String, Unit> getUnitTable()
     {
-        return unitTable;
+        return Collections.unmodifiableMap(unitTable);
     }
     
     

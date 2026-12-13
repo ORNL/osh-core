@@ -17,6 +17,7 @@ package net.opengis;
 import java.time.OffsetDateTime;
 import org.vast.data.DateTimeOrDouble;
 import org.vast.util.DateTimeFormat;
+import org.vast.util.ParserLimits;
 
 
 /**
@@ -174,6 +175,7 @@ public abstract class AbstractBindings
     protected double[] getDoubleArrayFromString(String val)
     {
         String[] items = val.trim().split(" ");
+        ParserLimits.checkCollectionSize(items.length, "Double array");
         double[] ret = new double[items.length];
         for (int i=0; i<items.length; i++)
             ret[i] = getDoubleFromString(items[i]);
@@ -183,13 +185,16 @@ public abstract class AbstractBindings
     
     protected String[] getStringArrayFromString(String val)
     {
-        return val.trim().split(" ");
+        String[] items = val.trim().split(" ");
+        ParserLimits.checkCollectionSize(items.length, "String array");
+        return items;
     }
     
     
     protected DateTimeOrDouble[] getDateTimeArrayFromString(String val, boolean isIso)
     {
         String[] items = val.trim().split(" ");
+        ParserLimits.checkCollectionSize(items.length, "DateTime array");
         DateTimeOrDouble[] ret = new DateTimeOrDouble[items.length];
         for (int i=0; i<items.length; i++)
             ret[i] = getDateTimeOrDoubleFromString(items[i], isIso);

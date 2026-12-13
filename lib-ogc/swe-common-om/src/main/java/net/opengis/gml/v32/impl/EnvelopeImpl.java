@@ -68,9 +68,9 @@ public class EnvelopeImpl implements Envelope
     
     public EnvelopeImpl(String crs, double[] lowerCorner, double[] upperCorner)
     {
-        this.lowerCorner = lowerCorner;
-        this.upperCorner = upperCorner;
-        this.srsDimension = lowerCorner.length;
+        this.lowerCorner = lowerCorner != null ? lowerCorner.clone() : null;
+        this.upperCorner = upperCorner != null ? upperCorner.clone() : null;
+        this.srsDimension = this.lowerCorner != null ? this.lowerCorner.length : null;
         this.srsName = crs;
     }
     
@@ -81,7 +81,7 @@ public class EnvelopeImpl implements Envelope
     @Override
     public double[] getLowerCorner()
     {
-        return lowerCorner;
+        return lowerCorner != null ? lowerCorner.clone() : null;
     }
     
     
@@ -101,7 +101,7 @@ public class EnvelopeImpl implements Envelope
     @Override
     public void setLowerCorner(double[] lowerCorner)
     {
-        this.lowerCorner = lowerCorner;
+        this.lowerCorner = lowerCorner != null ? lowerCorner.clone() : null;
     }
     
     
@@ -111,7 +111,7 @@ public class EnvelopeImpl implements Envelope
     @Override
     public double[] getUpperCorner()
     {
-        return upperCorner;
+        return upperCorner != null ? upperCorner.clone() : null;
     }
     
     
@@ -131,7 +131,7 @@ public class EnvelopeImpl implements Envelope
     @Override
     public void setUpperCorner(double[] upperCorner)
     {
-        this.upperCorner = upperCorner;
+        this.upperCorner = upperCorner != null ? upperCorner.clone() : null;
     }
     
     
@@ -171,7 +171,13 @@ public class EnvelopeImpl implements Envelope
     @Override
     public int getSrsDimension()
     {
-        return srsDimension;
+        if (srsDimension != null)
+            return srsDimension;
+        if (lowerCorner != null)
+            return lowerCorner.length;
+        if (upperCorner != null)
+            return upperCorner.length;
+        return 0;
     }
     
     

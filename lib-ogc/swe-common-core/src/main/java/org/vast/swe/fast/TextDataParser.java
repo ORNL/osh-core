@@ -59,6 +59,7 @@ public class TextDataParser extends AbstractDataParser
     protected String[] lastSplit;
     protected int tokenIndex = -1;
     protected int blockSepIndex = 0;
+    protected boolean stripLeadingBom = true;
     protected  Map<String, IntegerParser> countReaders = new HashMap<>();
     
     
@@ -288,6 +289,12 @@ public class TextDataParser extends AbstractDataParser
                 
                 // convert to string and trim white spaces if requested
                 String recString = tokenBuf.toString();
+                if (stripLeadingBom)
+                {
+                    stripLeadingBom = false;
+                    if (!recString.isEmpty() && recString.charAt(0) == '\uFEFF')
+                        recString = recString.substring(1);
+                }
                 if (this.collapseWhiteSpaces)
                     recString = recString.trim();
                 
@@ -336,7 +343,10 @@ public class TextDataParser extends AbstractDataParser
     @Override
     public void setInput(InputStream is) throws IOException
     {
-        this.reader = new InputStreamReader(is, StandardCharsets.UTF_8);     
+        this.reader = new InputStreamReader(is, StandardCharsets.UTF_8);
+        this.stripLeadingBom = true;
+        this.tokenIndex = -1;
+        this.lastSplit = null;
     }
     
 

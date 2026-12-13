@@ -26,7 +26,9 @@ import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Locale;
 import java.util.concurrent.CompletionException;
+import java.util.regex.Pattern;
 import javax.servlet.ServletException;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
@@ -40,6 +42,8 @@ import org.vast.ows.OWSUtils;
 import org.vast.ows.util.PostRequestFilter;
 import org.vast.xml.DOMHelper;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 
 
 /**
@@ -63,6 +67,11 @@ public abstract class OWSServlet extends HttpServlet
     protected static final String INTERNAL_SEND_ERROR_MSG = "Cannot send error";
     protected static final String SEND_RESPONSE_ERROR_MSG = "Cannot write response";
     protected static final String UNSUPPORTED_MSG = " operation is not supported on this server";
+    protected static final String ACCESS_FORBIDDEN_HTTP_MSG = "Access forbidden";
+    public static final String TRUST_PROXY_HEADERS_PROP = "org.vast.ows.trustProxyHeaders";
+    private static final Pattern LOG_CONTROL_CHARS = Pattern.compile("[\\r\\n\\t\\p{Cntrl}]+");
+    private static final Pattern SENSITIVE_QUERY_PARAM = Pattern.compile(
+        "(?i)(^|&)(password|passwd|pwd|token|access_token|id_token|refresh_token|secret|api_key|apikey|key|auth|authorization|credential|credentials|session|sessionid)=([^&]*)");
     
     protected final transient Logger log;
     protected final transient OWSUtils owsUtils;
@@ -173,9 +182,9 @@ public abstract class OWSServlet extends HttpServlet
                 
                 // this is a client error so log only in debug
                 if (log.isDebugEnabled())
-                    log.error("Access Forbidden: {}", e.getMessage());
+                    log.error("Access Forbidden: {}", sanitizeForLog(e.getMessage()));
                 
-                sendError(resp, HttpServletResponse.SC_FORBIDDEN, e.getMessage());
+                sendError(resp, HttpServletResponse.SC_FORBIDDEN, ACCESS_FORBIDDEN_HTTP_MSG);
             }
             else if (e instanceof OWSException)
             {
@@ -299,7 +308,9 @@ public abstract class OWSServlet extends HttpServlet
     protected String getSoapVersion(DOMHelper dom)
     {
         Element requestElt = dom.getBaseElement();
-        String nsUri = requestElt.getNamespaceURI();        
+        if (requestElt == null || !"Envelope".equals(requestElt.getLocalName()))
+            return null;
+        String nsUri = requestElt.getNamespaceURI();
         if (OWSUtils.SOAP11_URI.equals(nsUri) || OWSUtils.SOAP12_URI.equals(nsUri))
             return nsUri;
         return null;
@@ -308,11 +319,43 @@ public abstract class OWSServlet extends HttpServlet
     
     protected Element getSoapBody(DOMHelper dom) throws IOException
     {
-        Element requestElt = dom.getBaseElement();
-        requestElt = dom.getElement(requestElt, "Body/*");
-        if (requestElt == null)
+        Element envelopeElt = dom.getBaseElement();
+        if (envelopeElt == null)
+            throw new IOException("No SOAP envelope element");
+        String soapNs = envelopeElt.getNamespaceURI();
+        Element bodyElt = null;
+        NodeList children = envelopeElt.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++)
+        {
+            Node node = children.item(i);
+            if (node instanceof Element)
+            {
+                Element child = (Element) node;
+                if ("Body".equals(child.getLocalName()) && soapNs != null && soapNs.equals(child.getNamespaceURI()))
+                {
+                    if (bodyElt != null)
+                        throw new IOException("Multiple SOAP Body elements are not allowed");
+                    bodyElt = child;
+                }
+            }
+        }
+        if (bodyElt == null)
+            throw new IOException("No SOAP Body element matching envelope namespace");
+
+        Element payloadElt = null;
+        NodeList bodyChildren = bodyElt.getChildNodes();
+        for (int i = 0; i < bodyChildren.getLength(); i++)
+        {
+            Node node = bodyChildren.item(i);
+            if (node instanceof Element)
+            {
+                payloadElt = (Element) node;
+                break;
+            }
+        }
+        if (payloadElt == null)
             throw new IOException("No request in SOAP body");
-        return requestElt;
+        return payloadElt;
     }
     
     
@@ -344,7 +387,7 @@ public abstract class OWSServlet extends HttpServlet
         }
         catch (IOException e1)
         {
-            if (!OWSUtils.isClientDisconnectError(e) && log.isDebugEnabled())
+            if (!OWSUtils.isClientDisconnectError(e1) && log.isDebugEnabled())
                 log.error(INTERNAL_SEND_ERROR_MSG, e1);
         }
     }
@@ -392,28 +435,51 @@ public abstract class OWSServlet extends HttpServlet
             String ip = req.getRemoteAddr();
             String user = req.getRemoteUser() != null ? req.getRemoteUser() : OWSUtils.ANONYMOUS_USER;
             
-            // if proxy header present, use source ip instead of proxy ip
-            String proxyHeader = req.getHeader("X-Forwarded-For");
-            if (proxyHeader != null)
+            // only honor X-Forwarded-For when explicitly enabled for trusted reverse proxies
+            if (Boolean.getBoolean(TRUST_PROXY_HEADERS_PROP))
             {
-                String[] ips = proxyHeader.split(",");
-                if (ips.length >= 1)
-                    ip = ips[0];
+                String proxyHeader = req.getHeader("X-Forwarded-For");
+                if (proxyHeader != null && !proxyHeader.isBlank())
+                {
+                    String[] ips = proxyHeader.split(",");
+                    if (ips.length >= 1 && !ips[0].isBlank())
+                        ip = ips[0].trim();
+                }
             }
             
             // detect websocket upgrade
             if ("websocket".equalsIgnoreCase(req.getHeader("Upgrade")))
                 method += "/Websocket";
             
-            // append decoded request if any
+            // append redacted request details if any
             String query = "";
             if (req.getQueryString() != null)
-                query = "?" + req.getQueryString();
+                query = "?" + redactSensitiveQueryParams(req.getQueryString());
             if (opName != null)
                 query += " " + opName;
             
-            log.info(LOG_REQUEST_MSG, method, url, query, ip, user);
+            log.info(
+                LOG_REQUEST_MSG,
+                sanitizeForLog(method),
+                sanitizeForLog(url),
+                sanitizeForLog(query),
+                sanitizeForLog(ip),
+                sanitizeForLog(user));
         }
+    }
+
+    static String redactSensitiveQueryParams(String queryString)
+    {
+        if (queryString == null || queryString.isEmpty())
+            return "";
+        return SENSITIVE_QUERY_PARAM.matcher(queryString).replaceAll("$1$2=[REDACTED]");
+    }
+
+    static String sanitizeForLog(String value)
+    {
+        if (value == null)
+            return "";
+        return LOG_CONTROL_CHARS.matcher(value).replaceAll("_");
     }
     
     

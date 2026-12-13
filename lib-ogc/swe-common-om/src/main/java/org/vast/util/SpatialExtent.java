@@ -314,24 +314,43 @@ public class SpatialExtent
     }
     
     
+    private static double canonicalDouble(double v)
+    {
+        if (Double.isNaN(v))
+            return Double.NaN;
+        return v == 0.0 ? 0.0 : v;
+    }
+
+
     @Override
     public boolean equals(Object obj)
     {
-        return obj instanceof SpatialExtent &&
-               Objects.equals(crs, ((SpatialExtent)obj).crs) &&
-               NumberUtils.ulpEquals(minX, ((SpatialExtent)obj).minX) &&
-               NumberUtils.ulpEquals(maxX, ((SpatialExtent)obj).maxX) &&
-               NumberUtils.ulpEquals(minY, ((SpatialExtent)obj).minY) &&
-               NumberUtils.ulpEquals(maxY, ((SpatialExtent)obj).maxY) &&
-               NumberUtils.ulpEquals(minZ, ((SpatialExtent)obj).minZ) &&
-               NumberUtils.ulpEquals(maxZ, ((SpatialExtent)obj).maxZ);
+        if (this == obj)
+            return true;
+        if (!(obj instanceof SpatialExtent))
+            return false;
+        SpatialExtent other = (SpatialExtent) obj;
+        return Objects.equals(crs, other.crs) &&
+               Double.compare(canonicalDouble(minX), canonicalDouble(other.minX)) == 0 &&
+               Double.compare(canonicalDouble(maxX), canonicalDouble(other.maxX)) == 0 &&
+               Double.compare(canonicalDouble(minY), canonicalDouble(other.minY)) == 0 &&
+               Double.compare(canonicalDouble(maxY), canonicalDouble(other.maxY)) == 0 &&
+               Double.compare(canonicalDouble(minZ), canonicalDouble(other.minZ)) == 0 &&
+               Double.compare(canonicalDouble(maxZ), canonicalDouble(other.maxZ)) == 0;
     }
     
     
     @Override
     public int hashCode()
     {
-        return Objects.hash(crs, minX, maxX, minY, maxY, minZ, maxZ);
+        return Objects.hash(
+            crs,
+            canonicalDouble(minX),
+            canonicalDouble(maxX),
+            canonicalDouble(minY),
+            canonicalDouble(maxY),
+            canonicalDouble(minZ),
+            canonicalDouble(maxZ));
     }
     
     

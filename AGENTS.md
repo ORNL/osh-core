@@ -4,7 +4,7 @@ This repository is ORNL's maintained fork of upstream OpenSensorHub (`osh-core`)
 
 Both human maintainers and AI coding agents **must** preserve every OSCAR fork patch below whenever modifying `osh-core` or syncing upstream commits.
 
-> **Default Branch:** The default branch of `ORNL/osh-core` is **`OSCAR`** (not `main` or `master`). Always branch from and target **`OSCAR`**.
+> **Default Branch & Fork PR Guardrail (NON-NEGOTIABLE):** `ORNL/osh-core` is a GitHub fork of upstream `opensensorhub/osh-core` whose default branch is **`OSCAR`** (not `main` or `master`). **NEVER** open a pull request against upstream `opensensorhub/osh-core` and never push branches to any `opensensorhub/*` remote. Always run `gh repo set-default ORNL/osh-core`, push only to `origin` (`ORNL/osh-core`), and pass explicit `-R ORNL/osh-core --base OSCAR` on every `gh pr create`, `gh pr checks`, and `gh pr merge` command.
 
 ---
 
@@ -35,7 +35,7 @@ Every upstream OpenSensorHub sync **must** verify that none of the following OSC
 - **Idempotent In-Memory Store Self-Replace (`5ed777a45` #10, `5f3f2cab2` #9):** `InMemoryCommandStreamStore.put(..., replace=true)` and `InMemoryDataStreamStore.put(...)` allow replacing an existing entry with its own key during metadata/rename updates without tripping duplicate-stream errors.
 - **Failed Driver Registration Rollback & Struct Harmonization (`5f3f2cab2` #9, `1d771d60c`, `26daca0c6` #6, `d87cbab7f`):** `SystemDriverTransactionHandler.doFinishRegister` atomically rolls back via idempotent synchronized `doUnregister(false)` on partial failure (preventing orphaned command receiver subscriptions); `DataStreamTransactionHandler` and `CommandStreamTransactionHandler` harmonize `structEquals || structCompatible` and snapshot structures with `copy()` to prevent variable-size array TOCTOU failures (`TestSystemDriverRegistry`); null guard on `AbstractProcessModule` unique ID; `SensorSystem` subsystems clone-race fix; `ModuleRegistry` coordinated shutdown wait fix (`TestModuleRegistry`).
 - **Variable-Size SWE Array Resizing (`be2270cca`):** `JsonDataParserGson` assigns `varSizeArray.getElementType().setData(itemData)` when parsing nested variable-sized SWE arrays backed by `DataBlockList`.
-- **Admin UI Stability & 11-Locale I18n (`185368761`, `5e933d98a`, `1d34d5ff0`, `f40124478` #1):** Per-entry isolation of custom UI form/panel registration in `AdminUIModule`, long numeric config field handling (`NumericConfigFieldTest`), and 11-locale (`en`/`es`/`fr`/`el`/`zh`/`hi`/`ar`/`bn`/`pt`/`ru`/`ur`, with `ar`/`ur` RTL document direction) `AdminI18n` / `AdminMessages*.properties` / `ConfigMessages*.properties` bundles (`AdminI18nTest`, `ReadmePanelTest`).
+- **Legacy Vaadin 8 WebUI Retired (`sensorhub-webui-core` removed):** The legacy Vaadin 8 web UI module was retired in favor of OSCAR Viewer's unified `/admin` console and removed from `settings.gradle`.
 
 ---
 
@@ -61,11 +61,7 @@ Every upstream OpenSensorHub sync **must** verify that none of the following OSC
   :sensorhub-datastore-h2:test --tests org.sensorhub.impl.datastore.h2.TestMVObsStore \
   :sensorhub-service-consys:test \
     --tests org.sensorhub.impl.service.consys.TestObservations \
-    --tests org.sensorhub.impl.service.consys.TestRestApiServletClientDisconnect \
-  :sensorhub-webui-core:test \
-    --tests org.sensorhub.ui.AdminI18nTest \
-    --tests org.sensorhub.ui.ReadmePanelTest \
-    --tests org.sensorhub.ui.NumericConfigFieldTest
+    --tests org.sensorhub.impl.service.consys.TestRestApiServletClientDisconnect
 
 # 2. From the parent ORNL/oscar composite workspace (with include/osh-core checked out to this branch)
 ./gradlew assemble -x osgi

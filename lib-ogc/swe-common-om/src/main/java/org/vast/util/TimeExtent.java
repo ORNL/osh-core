@@ -371,7 +371,14 @@ public class TimeExtent
     public boolean contains(TimeExtent other)
     {
         Asserts.checkNotNull(other, TimeExtent.class);
-        return asRange().encloses(other.asRange());
+        Instant now = (beginsNow() || endsNow() || other.beginsNow() || other.endsNow()) ? Instant.now() : null;
+        Instant b1 = begin != null ? begin : now;
+        Instant e1 = end != null ? end : now;
+        Instant b2 = other.begin != null ? other.begin : now;
+        Instant e2 = other.end != null ? other.end : now;
+        if (b1.isAfter(e1) || b2.isAfter(e2))
+            return false;
+        return !b1.isAfter(b2) && !e1.isBefore(e2);
     }
     
     
@@ -383,10 +390,10 @@ public class TimeExtent
     public boolean contains(Instant t)
     {
         Asserts.checkNotNull(t, Instant.class);
-        
-        return t.equals(begin()) ||
-            t.equals(end()) ||
-            (t.isAfter(begin())) && (t.isBefore(end()));
+        Instant now = (begin == null || end == null) ? Instant.now() : null;
+        Instant b = begin != null ? begin : now;
+        Instant e = end != null ? end : now;
+        return !t.isBefore(b) && !t.isAfter(e);
     }
     
     
@@ -398,7 +405,14 @@ public class TimeExtent
     public boolean intersects(TimeExtent other)
     {
         Asserts.checkNotNull(other, TimeExtent.class);
-        return asRange().isConnected(other.asRange());
+        Instant now = (beginsNow() || endsNow() || other.beginsNow() || other.endsNow()) ? Instant.now() : null;
+        Instant b1 = begin != null ? begin : now;
+        Instant e1 = end != null ? end : now;
+        Instant b2 = other.begin != null ? other.begin : now;
+        Instant e2 = other.end != null ? other.end : now;
+        if (b1.isAfter(e1) || b2.isAfter(e2))
+            return false;
+        return !b1.isAfter(e2) && !b2.isAfter(e1);
     }
     
     
@@ -459,7 +473,7 @@ public class TimeExtent
     public String isoStringUTC(boolean keepNow)
     {
         if (isInstant())
-            return begin.toString();
+            return begin != null ? begin.toString() : (keepNow ? SPECIAL_VALUE_NOW : Instant.now().toString());
         
         StringBuilder sb = new StringBuilder();
         sb.append(begin != null ? begin : keepNow ? "now" : begin())
@@ -513,8 +527,8 @@ public class TimeExtent
         
         TimeExtent other = (TimeExtent)obj;
         
-        return ( beginsNow() && other.beginsNow() || Objects.equals(begin, other.begin()) ) &&
-               ( endsNow() && other.endsNow() || Objects.equals(end, other.end()) );
+        return Objects.equals(begin, other.begin) &&
+               Objects.equals(end, other.end);
     }
     
     

@@ -517,16 +517,23 @@ public class GMLUtils extends XMLBindingsUtils
      */
     public static Bbox envelopeToBbox(Envelope env)
     {
+        if (env == null)
+            throw new IllegalArgumentException("Envelope must not be null");
+        double[] lowerCorner = env.getLowerCorner();
+        double[] upperCorner = env.getUpperCorner();
+        if (lowerCorner == null || lowerCorner.length < 2)
+            throw new IllegalArgumentException("Envelope lowerCorner must contain at least 2 coordinates");
+        if (upperCorner == null || upperCorner.length < 2)
+            throw new IllegalArgumentException("Envelope upperCorner must contain at least 2 coordinates");
+
         Bbox bbox = new Bbox();
         bbox.setCrs(env.getSrsName());
         
-        double[] lowerCorner = env.getLowerCorner();
         bbox.setMinX(lowerCorner[0]);
         bbox.setMinY(lowerCorner[1]);
         if (lowerCorner.length > 2)
             bbox.setMinZ(lowerCorner[2]);
         
-        double[] upperCorner = env.getUpperCorner();
         bbox.setMaxX(upperCorner[0]);
         bbox.setMaxY(upperCorner[1]);
         if (upperCorner.length > 2)

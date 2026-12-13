@@ -22,7 +22,6 @@ public class TestSensorHubOsgi
         var version = "2.0-beta2";
         Path[] coreBundles = {
             getBundlePath("sensorhub-core", version),
-            getBundlePath("sensorhub-webui-core", version),
             getBundlePath("sensorhub-service-swe", version),
             getBundlePath("sensorhub-service-consys", version),
             getBundlePath("sensorhub-datastore-h2", version),
