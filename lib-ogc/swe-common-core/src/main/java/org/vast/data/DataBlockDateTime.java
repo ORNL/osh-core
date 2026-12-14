@@ -90,7 +90,10 @@ public class DataBlockDateTime extends AbstractDataBlock
     @Override
     public void setUnderlyingObject(Object obj)
     {
+        if (!(obj instanceof OffsetDateTime[]))
+            throw new IllegalArgumentException("Expected OffsetDateTime[] underlying object");
     	this.primitiveArray = (OffsetDateTime[])obj;
+        this.startIndex = 0;
         this.atomCount = primitiveArray.length;
     }
 	

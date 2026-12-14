@@ -90,7 +90,10 @@ public class DataBlockString extends AbstractDataBlock
     @Override
     public void setUnderlyingObject(Object obj)
     {
+        if (!(obj instanceof String[]))
+            throw new IllegalArgumentException("Expected String[] underlying object");
     	this.primitiveArray = (String[])obj;
+        this.startIndex = 0;
         this.atomCount = primitiveArray.length;
     }
 	

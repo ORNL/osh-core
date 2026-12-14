@@ -90,7 +90,10 @@ public class DataBlockUShort extends AbstractDataBlock
     @Override
     public void setUnderlyingObject(Object obj)
     {
+        if (!(obj instanceof short[]))
+            throw new IllegalArgumentException("Expected short[] underlying object");
     	this.primitiveArray = (short[])obj;
+        this.startIndex = 0;
         this.atomCount = primitiveArray.length;
     }
 	

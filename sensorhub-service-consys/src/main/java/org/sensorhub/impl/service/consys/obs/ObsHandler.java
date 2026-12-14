@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.stream.Stream;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.concurrent.CompletionException;
@@ -419,90 +420,155 @@ public class ObsHandler extends BaseResourceHandler<BigId, IObsData, ObsFilter, 
         
         int batchSize = 100;
         var itemQueue = new ConcurrentLinkedQueue<Entry<BigId, IObsData>>();
-        var obsIterator = dataStore.selectEntries(filter).iterator();
-        if (!obsIterator.hasNext())
+        final Stream<Entry<BigId, IObsData>> obsStream = dataStore.selectEntries(filter);
+        final Object streamLock = new Object();
+        final AtomicBoolean streamClosed = new AtomicBoolean(false);
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final Runnable closeObsStreamOnce = () -> {
+            synchronized (streamLock)
+            {
+                if (streamClosed.compareAndSet(false, true))
+                {
+                    try
+                    {
+                        obsStream.close();
+                    }
+                    catch (Exception e)
+                    {
+                        ctx.getLogger().debug("Error closing obs replay stream #{}", System.identityHashCode(streamHandler), e);
+                    }
+                }
+            }
+        };
+
+        final java.util.Iterator<Entry<BigId, IObsData>> obsIterator;
+        final long requestStartTime;
+        final long requestSystemTime;
+        try
         {
+            obsIterator = obsStream.iterator();
+            if (!obsIterator.hasNext())
+            {
+                closeObsStreamOnce.run();
+                streamHandler.close();
+                return;
+            }
+            
+            // init time params
+            var startTime = filter.getPhenomenonTime() != null ?
+                filter.getPhenomenonTime().getMin() :
+                (filter.getResultTime() != null ? filter.getResultTime().getMin() : Instant.MIN);
+            if (startTime == Instant.MIN)
+            {
+                var timeRange = dsInfo.getPhenomenonTimeRange();
+                if (timeRange != null)
+                    startTime = timeRange.begin();
+            }
+            requestStartTime = startTime.toEpochMilli();
+            requestSystemTime = System.currentTimeMillis();
+        }
+        catch (Throwable t)
+        {
+            closeObsStreamOnce.run();
             streamHandler.close();
-            return;
+            throw t;
         }
         
-        // init time params
-        var startTime = filter.getPhenomenonTime() != null ?
-            filter.getPhenomenonTime().getMin() : 
-            filter.getResultTime().getMin();
-        if (startTime == Instant.MIN)
-        {
-            var timeRange = dsInfo.getPhenomenonTimeRange();
-            if (timeRange != null)
-                startTime = timeRange.begin();
-        }
-        var requestStartTime = startTime.toEpochMilli();
-        var requestSystemTime = System.currentTimeMillis();
-        
-        // cancel timer task if streaming is stopped by client
+        // cancel timer task and close underlying datastore stream if streaming is stopped by client
         var future = new AtomicReference<ScheduledFuture<?>>();
         ctx.getStreamHandler().setCloseCallback(() -> {
+            cancelled.set(true);
             var f = future.get();
             if (f != null)
             {
-                future.get().cancel(true);
+                f.cancel(true);
                 ctx.getLogger().debug("Cancelling obs replay stream #{}", System.identityHashCode(streamHandler));
             }
+            closeObsStreamOnce.run();
         });
         
         ctx.getLogger().debug("Starting obs replay stream #{}", System.identityHashCode(streamHandler));
-        future.set(threadPool.scheduleWithFixedDelay(() -> {
-            
-            try
-            {
-                //ctx.getLogger().debug("Replay loop called");
-                
-                if (itemQueue.size() <= batchSize)
+        ScheduledFuture<?> scheduled;
+        try
+        {
+            scheduled = threadPool.scheduleWithFixedDelay(() -> {
+                synchronized (streamLock)
                 {
-                    int i;
-                    for (i = 0; i < batchSize && obsIterator.hasNext(); i++)
-                        itemQueue.add(obsIterator.next());
-                    //if (i > 0)
-                    //    ctx.getLogger().debug("fetched batch of {} items", i);
+                    if (cancelled.get() || streamClosed.get())
+                        return;
+                    try
+                    {
+                        if (itemQueue.size() <= batchSize)
+                        {
+                            for (int i = 0; i < batchSize && obsIterator.hasNext(); i++)
+                                itemQueue.add(obsIterator.next());
+                        }
+                        
+                        // send all obs that are due
+                        while (!itemQueue.isEmpty())
+                        {
+                            var nextItem = itemQueue.peek();
+                            var nextId = nextItem.getKey();
+                            var nextObs = nextItem.getValue();
+                            
+                            // slow down item dispatch at required replay speed
+                            var deltaClockTime = (System.currentTimeMillis() - requestSystemTime) * replaySpeed;
+                            var deltaObsTime = nextObs.getPhenomenonTime().toEpochMilli() - requestStartTime;
+                            
+                            // skip if it's not time to send this record yet
+                            if (deltaObsTime > deltaClockTime)
+                                break;
+                        
+                            itemQueue.poll();
+                            binding.serialize(nextId, nextObs, false);
+                            streamHandler.sendPacket();
+                        }
+                        
+                        // stop streaming if done
+                        if (itemQueue.isEmpty() && !obsIterator.hasNext())
+                        {
+                            cancelled.set(true);
+                            var f = future.get();
+                            if (f != null)
+                                f.cancel(false);
+                            closeObsStreamOnce.run();
+                            streamHandler.close();
+                            ctx.getLogger().debug("Ending obs replay stream #{}", System.identityHashCode(streamHandler));
+                        }
+                    }
+                    catch (IOException e)
+                    {
+                        cancelled.set(true);
+                        var f = future.get();
+                        if (f != null)
+                            f.cancel(false);
+                        closeObsStreamOnce.run();
+                        streamHandler.close();
+                        throw new CompletionException(e);
+                    }
+                    catch (Throwable t)
+                    {
+                        cancelled.set(true);
+                        var f = future.get();
+                        if (f != null)
+                            f.cancel(false);
+                        closeObsStreamOnce.run();
+                        streamHandler.close();
+                        throw t;
+                    }
                 }
-                
-                // send all obs that are due
-                while (!itemQueue.isEmpty())
-                {
-                    var nextItem = itemQueue.peek();
-                    var nextId = nextItem.getKey();
-                    var nextObs = nextItem.getValue();
-                    
-                    // slow down item dispatch at required replay speed
-                    var deltaClockTime = (System.currentTimeMillis() - requestSystemTime) * replaySpeed;
-                    var deltaObsTime = nextObs.getPhenomenonTime().toEpochMilli() - requestStartTime;
-                    //ctx.getLogger().debug("delta clock time = {}ms", deltaClockTime);
-                    //ctx.getLogger().debug("delta obs time = {}ms", deltaObsTime);
-                    
-                    // skip if it's not time to send this record yet
-                    if (deltaObsTime > deltaClockTime)
-                        break;
-                
-                    //ctx.getLogger().debug("sending obs at {}", nextItem.getPhenomenonTime());
-                    itemQueue.poll();
-                    binding.serialize(nextId, nextObs, false);
-                    streamHandler.sendPacket();
-                }
-                
-                // stop streaming if done
-                if (itemQueue.isEmpty() && !obsIterator.hasNext())
-                {
-                    future.get().cancel(false);
-                    streamHandler.close();
-                    ctx.getLogger().debug("Ending obs replay stream #{}", System.identityHashCode(streamHandler));
-            }
-            }
-            catch (IOException e)
-            {
-                throw new CompletionException(e);
-            }
-            
-        }, 0, 10, TimeUnit.MILLISECONDS));
+            }, 0, 10, TimeUnit.MILLISECONDS);
+        }
+        catch (Throwable t)
+        {
+            cancelled.set(true);
+            closeObsStreamOnce.run();
+            streamHandler.close();
+            throw t;
+        }
+        future.set(scheduled);
+        if (cancelled.get())
+            scheduled.cancel(false);
     }
 
 

@@ -139,7 +139,10 @@ public class DataBlockList extends AbstractDataBlock
     @SuppressWarnings("unchecked")
     public void setUnderlyingObject(Object obj)
     {
+        if (!(obj instanceof List<?>))
+            throw new IllegalArgumentException("Expected List<DataBlock> underlying object");
     	this.blockList = (List<DataBlock>)(Serializable)obj;
+        this.startIndex = 0;
     }
     
     

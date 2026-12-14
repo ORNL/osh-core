@@ -89,7 +89,10 @@ public class DataBlockFloat extends AbstractDataBlock
     @Override
     public void setUnderlyingObject(Object obj)
     {
+        if (!(obj instanceof float[]))
+            throw new IllegalArgumentException("Expected float[] underlying object");
     	this.primitiveArray = (float[])obj;
+        this.startIndex = 0;
         this.atomCount = primitiveArray.length;
     }
 	

@@ -304,15 +304,75 @@ public class TestParserBoundsAndDataBlocks
     @Test
     public void testUriResolverRejectsDisallowedRemoteSchemesByDefault() throws Exception
     {
-        URIResolver resolver = new URIResolver(URI.create("http://example.org/resource.xml"));
-        try
+        for (String blocked : new String[] {
+            "http://example.org/resource.xml",
+            "jar:http://example.org/bundle.jar!/schema.xml",
+            "jar:https://example.org/bundle.jar!/schema.xml",
+            "jar:jar:file:///tmp/a.jar!/b.jar!/schema.xml",
+            "jar:file:///tmp/missing-separator.jar",
+            "file://remote.example.org/share/resource.xml"
+        })
         {
-            resolver.openStream();
-            fail("Expected IOException for disallowed remote scheme");
+            URIResolver resolver = new URIResolver(URI.create(blocked));
+            try
+            {
+                resolver.openStream();
+                fail("Expected IOException for disallowed URI: " + blocked);
+            }
+            catch (IOException expected)
+            {
+                assertNotNull(expected.getMessage());
+            }
         }
-        catch (IOException expected)
+    }
+
+
+    @Test
+    public void testSiblingDataBlocksValidateUnderlyingObjectAndResetStartIndex()
+    {
+        org.vast.data.DataBlockInt intBlk = new org.vast.data.DataBlockInt(4);
+        intBlk.setUnderlyingObject(new int[] { 10, 20 });
+        assertEquals(2, intBlk.getAtomCount());
+        assertEquals(10, intBlk.getIntValue(0));
+
+        org.vast.data.DataBlockFloat floatBlk = new org.vast.data.DataBlockFloat(4);
+        floatBlk.setUnderlyingObject(new float[] { 1.5f });
+        assertEquals(1, floatBlk.getAtomCount());
+        assertEquals(1.5f, floatBlk.getFloatValue(0), 1e-6f);
+
+        org.vast.data.DataBlockString strBlk = new org.vast.data.DataBlockString(2);
+        strBlk.setUnderlyingObject(new String[] { "a", "b" });
+        assertEquals("a", strBlk.getStringValue(0));
+
+        org.vast.data.AbstractDataBlock[] blocks = new org.vast.data.AbstractDataBlock[] {
+            new org.vast.data.DataBlockByte(1),
+            new org.vast.data.DataBlockUByte(1),
+            new org.vast.data.DataBlockShort(1),
+            new org.vast.data.DataBlockUShort(1),
+            new org.vast.data.DataBlockInt(1),
+            new org.vast.data.DataBlockUInt(1),
+            new org.vast.data.DataBlockLong(1),
+            new org.vast.data.DataBlockFloat(1),
+            new org.vast.data.DataBlockString(1),
+            new org.vast.data.DataBlockDateTime(1),
+            new org.vast.data.DataBlockInstant(1),
+            new org.vast.data.DataBlockCompressed(),
+            new org.vast.data.DataBlockMixed(),
+            new org.vast.data.DataBlockTuple(),
+            new org.vast.data.DataBlockParallel(),
+            new org.vast.data.DataBlockList(false)
+        };
+        for (org.vast.data.AbstractDataBlock blk : blocks)
         {
-            assertTrue(expected.getMessage().contains("scheme"));
+            try
+            {
+                blk.setUnderlyingObject(new Object());
+                fail("Expected IllegalArgumentException for wrong underlying object on " + blk.getClass().getSimpleName());
+            }
+            catch (IllegalArgumentException expected)
+            {
+                assertNotNull(expected.getMessage());
+            }
         }
     }
 }
