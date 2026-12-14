@@ -90,7 +90,10 @@ public class DataBlockInstant extends AbstractDataBlock
     @Override
     public void setUnderlyingObject(Object obj)
     {
+        if (!(obj instanceof Instant[]))
+            throw new IllegalArgumentException("Expected Instant[] underlying object");
     	this.primitiveArray = (Instant[])obj;
+        this.startIndex = 0;
         this.atomCount = primitiveArray.length;
     }
 	

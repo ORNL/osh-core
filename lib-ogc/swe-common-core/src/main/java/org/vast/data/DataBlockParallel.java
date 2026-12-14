@@ -136,7 +136,10 @@ public class DataBlockParallel extends AbstractDataBlock
     @Override
     public void setUnderlyingObject(Object obj)
     {
+        if (!(obj instanceof AbstractDataBlock[]))
+            throw new IllegalArgumentException("Expected AbstractDataBlock[] underlying object");
     	this.blockArray = (AbstractDataBlock[])obj;
+        this.startIndex = 0;
     }
 	
 	

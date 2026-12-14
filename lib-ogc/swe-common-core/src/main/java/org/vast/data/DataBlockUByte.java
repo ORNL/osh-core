@@ -90,7 +90,10 @@ public class DataBlockUByte extends AbstractDataBlock
     @Override
     public void setUnderlyingObject(Object obj)
     {
+        if (!(obj instanceof byte[]))
+            throw new IllegalArgumentException("Expected byte[] underlying object");
     	this.primitiveArray = (byte[])obj;
+        this.startIndex = 0;
         this.atomCount = primitiveArray.length;
     }
     
