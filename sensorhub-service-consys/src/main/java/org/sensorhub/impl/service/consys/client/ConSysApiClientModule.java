@@ -120,19 +120,23 @@ public class ConSysApiClientModule extends AbstractModule<ConSysApiClientConfig>
 
         reportStatus("Connection to " + apiEndpointUrl + " was made successfully");
 
-        dataBaseView.getSystemDescStore().selectEntries(
+        try (var systems = dataBaseView.getSystemDescStore().selectEntries(
                 new SystemFilter.Builder()
                         .withNoParent()
-                        .build())
-                .forEach((entry) -> {
-                    var systemRegInfo = registerSystem(entry.getKey().getInternalID(), entry.getValue());
-                    checkSubSystems(systemRegInfo);
-                    registerSystemDataStreams(systemRegInfo);
-                });
+                        .build()))
+        {
+            systems.forEach((entry) -> {
+                var systemRegInfo = registerSystem(entry.getKey().getInternalID(), entry.getValue());
+                checkSubSystems(systemRegInfo);
+                registerSystemDataStreams(systemRegInfo);
+            });
+        }
 
-        dataBaseView.getFoiStore().selectEntries(
-                dataBaseView.getFoiStore().selectAllFilter())
-                .forEach(entry -> registerSamplingFeature(entry.getKey(), entry.getValue()));
+        try (var fois = dataBaseView.getFoiStore().selectEntries(
+                dataBaseView.getFoiStore().selectAllFilter()))
+        {
+            fois.forEach(entry -> registerSamplingFeature(entry.getKey(), entry.getValue()));
+        }
 
         subscribeToRegistryEvents();
 
@@ -178,14 +182,16 @@ public class ConSysApiClientModule extends AbstractModule<ConSysApiClientConfig>
 
     protected void checkSubSystems(SystemRegInfo parentSystemRegInfo)
     {
-        dataBaseView.getSystemDescStore().selectEntries(
+        try (var subSystems = dataBaseView.getSystemDescStore().selectEntries(
                 new SystemFilter.Builder()
                         .withParents(parentSystemRegInfo.internalID)
-                        .build())
-        .forEach((entry) -> {
-            var systemRegInfo = registerSubSystem(entry.getKey().getInternalID(), parentSystemRegInfo, entry.getValue());
-            registerSystemDataStreams(systemRegInfo);
-        });
+                        .build()))
+        {
+            subSystems.forEach((entry) -> {
+                var systemRegInfo = registerSubSystem(entry.getKey().getInternalID(), parentSystemRegInfo, entry.getValue());
+                registerSystemDataStreams(systemRegInfo);
+            });
+        }
     }
 
     private String tryUpdateSystem(ISystemWithDesc system)
@@ -316,16 +322,18 @@ public class ConSysApiClientModule extends AbstractModule<ConSysApiClientConfig>
     {
         List<StreamInfo> addedStreams = new ArrayList<>();
 
-        dataBaseView.getDataStreamStore().selectEntries(
+        try (var dsEntries = dataBaseView.getDataStreamStore().selectEntries(
                 new DataStreamFilter.Builder()
                         .withSystems(new SystemFilter.Builder()
                             .withUniqueIDs(system.system.getUniqueIdentifier())
                             .build())
-                        .build())
-                .forEach((entry) -> {
-                    if(Objects.equals(entry.getValue().getSystemID().getUniqueID(), system.system.getUniqueIdentifier()))
-                        addedStreams.add(registerDataStream(entry.getKey().getInternalID(), system.systemID, entry.getValue()));
-                });
+                        .build()))
+        {
+            dsEntries.forEach((entry) -> {
+                if(Objects.equals(entry.getValue().getSystemID().getUniqueID(), system.system.getUniqueIdentifier()))
+                    addedStreams.add(registerDataStream(entry.getKey().getInternalID(), system.systemID, entry.getValue()));
+            });
+        }
         return addedStreams;
     }
 
@@ -398,12 +406,15 @@ public class ConSysApiClientModule extends AbstractModule<ConSysApiClientConfig>
                         subscription.request(Long.MAX_VALUE);
 
                         // Push latest observation
-                        this.dataBaseView.getObservationStore().select(new ObsFilter.Builder()
+                        try (var latestObs = this.dataBaseView.getObservationStore().select(new ObsFilter.Builder()
                                 .withDataStreams(streamInfo.internalID)
                                 .withLatestResult()
-                                .build())
-                            .forEach(obs ->
+                                .withLimit(1)
+                                .build()))
+                        {
+                            latestObs.forEach(obs ->
                                 client.pushObs(streamInfo.dataStreamID, streamInfo.dataStream, obs));
+                        }
 
                         getLogger().info("Starting Connected Systems data push for stream {} with UID {} to Connected Systems endpoint {}",
                                 streamInfo.dataStreamID, streamInfo.sysUID, apiEndpointUrl);
@@ -462,14 +473,16 @@ public class ConSysApiClientModule extends AbstractModule<ConSysApiClientConfig>
                     checkSubSystems(systemRegInfo);
                     var newStreams = registerSystemDataStreams(systemRegInfo);
 
-                    dataBaseView.getFoiStore().selectEntries(
+                    try (var fois = dataBaseView.getFoiStore().selectEntries(
                                     new FoiFilter.Builder()
                                             .withParents(
                                             new SystemFilter.Builder()
                                                     .withUniqueIDs(e.getSystemUID())
                                                     .build())
-                                            .build())
-                            .forEach(entry -> registerSamplingFeature(entry.getKey(), entry.getValue()));
+                                            .build()))
+                    {
+                        fois.forEach(entry -> registerSamplingFeature(entry.getKey(), entry.getValue()));
+                    }
 
                     for(var streamInfo : newStreams) {
                         try {

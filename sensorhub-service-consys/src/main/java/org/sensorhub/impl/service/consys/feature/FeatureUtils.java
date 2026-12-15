@@ -37,29 +37,33 @@ public class FeatureUtils
     
     public static <V extends IFeature, F extends FeatureFilterBase<? super V>, S extends IFeatureStoreBase<V,?,F>> FeatureKey getClosestKeyToNow(S dataStore, BigId id)
     {
-        var s = dataStore.selectEntries(dataStore.filterBuilder()
+        try (var s = dataStore.selectEntries(dataStore.filterBuilder()
                 .withInternalIDs(id)
                 .withAllVersions()
                 .build());
-        
-        return keepOnlyClosestToNow(s)
-            .map(Entry::getKey)
-            .findFirst()
-            .orElse(null);
+             var closest = keepOnlyClosestToNow(s))
+        {
+            return closest
+                .map(Entry::getKey)
+                .findFirst()
+                .orElse(null);
+        }
     }
     
     
     public static <V extends IFeature, F extends FeatureFilterBase<? super V>, S extends IFeatureStoreBase<V,?,F>> V getClosestToNow(S dataStore, BigId id)
     {
-        var s = dataStore.selectEntries(dataStore.filterBuilder()
+        try (var s = dataStore.selectEntries(dataStore.filterBuilder()
                 .withInternalIDs(id)
                 .withAllVersions()
                 .build());
-        
-        return keepOnlyClosestToNow(s)
-            .map(Entry::getValue)
-            .findFirst()
-            .orElse(null);
+             var closest = keepOnlyClosestToNow(s))
+        {
+            return closest
+                .map(Entry::getValue)
+                .findFirst()
+                .orElse(null);
+        }
     }
     
     
@@ -90,6 +94,7 @@ public class FeatureUtils
             return true;
         });
         
-        return StreamSupport.stream(Spliterators.spliteratorUnknownSize(it, Spliterator.DISTINCT), false);
+        return StreamSupport.stream(Spliterators.spliteratorUnknownSize(it, Spliterator.DISTINCT), false)
+            .onClose(resultStream::close);
     }
 }
