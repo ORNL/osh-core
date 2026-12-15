@@ -186,13 +186,15 @@ public class CommandBindingJson extends ResourceBindingJson<BigId, ICommandData>
         // print out current status
         if (key != null)
         {
-            var status = cmdStore.getStatusReports().select(new CommandStatusFilter.Builder()
+            try (var statusStream = cmdStore.getStatusReports().select(new CommandStatusFilter.Builder()
                     .withCommands(key)
                     .latestReport()
-                    .build())
-                .findFirst().orElse(null);
-            if (status != null)
-                writer.name("currentStatus").value(status.getStatusCode().toString());
+                    .build()))
+            {
+                var status = statusStream.findFirst().orElse(null);
+                if (status != null)
+                    writer.name("currentStatus").value(status.getStatusCode().toString());
+            }
         }
         
         // create or reuse existing params writer and write param data
