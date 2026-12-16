@@ -47,6 +47,7 @@ import org.w3c.dom.NodeList;
 public class UnitParserUCUM implements UnitParser
 {
 	private static Logger log = LoggerFactory.getLogger(UnitParserUCUM.class);
+    static final int MAX_UCUM_EXPRESSION_LENGTH = 512;
     private static String termRegex = "[./]?[0-9 a-z A-Z \\[ \\] \\- \\+ \\! \\# \\* \\_]+";
     private static String intRegex = "[./]?[-+]?[0-9]+([-+][0-9])?";
     private static String funcRegex = "^[0-9 a-z A-Z]+\\(.+\\)$";
@@ -102,7 +103,10 @@ public class UnitParserUCUM implements UnitParser
         }
         catch (IllegalArgumentException e)
         {
-            throw new IllegalArgumentException("Unknown UCUM code: " + ucumDef, e);
+            String summary = (ucumDef != null && ucumDef.length() > 128)
+                ? ucumDef.substring(0, 128) + "... (len=" + ucumDef.length() + ")"
+                : String.valueOf(ucumDef);
+            throw new IllegalArgumentException("Unknown UCUM code: " + summary, e);
         }
     }
     
@@ -132,7 +136,11 @@ public class UnitParserUCUM implements UnitParser
 
     private static Unit decodeUnit(String ucumDef)
     {
+        if (ucumDef == null)
+            throw new IllegalArgumentException("UCUM expression must not be null");
         ucumDef = ucumDef.trim();
+        if (ucumDef.length() > MAX_UCUM_EXPRESSION_LENGTH)
+            throw new IllegalArgumentException("UCUM expression exceeds maximum length of " + MAX_UCUM_EXPRESSION_LENGTH);
 
         // first check if we already have it in the table
         Unit uom = unitTable.get(ucumDef);

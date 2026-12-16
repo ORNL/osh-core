@@ -375,4 +375,33 @@ public class TestParserBoundsAndDataBlocks
             }
         }
     }
+
+    @Test
+    public void testUnitParserRejectsOversizedAndNullExpressions()
+    {
+        org.vast.unit.UnitParserUCUM parser = new org.vast.unit.UnitParserUCUM();
+        assertNotNull(parser.getUnit("m/s"));
+
+        try
+        {
+            parser.getUnit(null);
+            fail("Expected IllegalArgumentException for null UCUM expression");
+        }
+        catch (IllegalArgumentException expected)
+        {
+            assertNotNull(expected.getMessage());
+        }
+
+        String oversized = "m.".repeat(300) + "s";
+        try
+        {
+            parser.getUnit(oversized);
+            fail("Expected IllegalArgumentException for oversized UCUM expression");
+        }
+        catch (IllegalArgumentException expected)
+        {
+            assertTrue("Error summary must remain bounded", expected.getMessage().length() < 256);
+        }
+        assertFalse(org.vast.unit.UnitParserUCUM.isValidUnit(oversized));
+    }
 }

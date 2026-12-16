@@ -32,6 +32,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 import javax.servlet.AsyncContext;
 import javax.servlet.AsyncEvent;
 import javax.servlet.AsyncListener;
@@ -68,6 +69,10 @@ public abstract class RestApiServlet extends HttpServlet
     static final String INTERNAL_ERROR_LOG_MSG = INTERNAL_ERROR_MSG + " while processing request " + LOG_REQUEST_MSG;
     static final String ACCESS_DENIED_ERROR_MSG = "Permission denied";
     static final String JSON_CONTENT_TYPE = "application/json";
+    public static final String TRUST_PROXY_HEADERS_PROP = "org.vast.ows.trustProxyHeaders";
+    private static final Pattern LOG_CONTROL_CHARS = Pattern.compile("[\\r\\n\\t\\p{Cntrl}]+");
+    private static final Pattern SENSITIVE_QUERY_PARAM = Pattern.compile(
+        "(?i)(^|&)(password|passwd|pwd|token|access_token|id_token|refresh_token|secret|api_key|apikey|key|auth|authorization|credential|credentials|session|sessionid|sig|signature)=([^&]*)");
     static final String DEFAULT_CONTENT_SECURITY_POLICY =
         "default-src 'self'; " +
         "script-src 'self' 'unsafe-inline' https:; " +
@@ -319,9 +324,12 @@ public abstract class RestApiServlet extends HttpServlet
                     {
                         cancelContextQuietly(ctx, log);
                         cancelQueuedTask(taskRef.get(), isReadOnlyRequest);
-                        String query = req.getQueryString() != null ? "?" + req.getQueryString() : "";
+                        String query = req.getQueryString() != null ? "?" + redactSensitiveQueryParams(req.getQueryString()) : "";
                         log.warn("Async API request timed out after {} ms: {} {}{}",
-                            ASYNC_REQUEST_TIMEOUT_MS, req.getMethod(), req.getRequestURI(), query);
+                            ASYNC_REQUEST_TIMEOUT_MS,
+                            sanitizeForLog(req.getMethod()),
+                            sanitizeForLog(req.getRequestURI()),
+                            sanitizeForLog(query));
                         sendError(SC_SERVICE_UNAVAILABLE, REQUEST_TIMEOUT_MSG, req, resp);
                         completeAsyncQuietly(event.getAsyncContext());
                     }
@@ -547,10 +555,10 @@ public abstract class RestApiServlet extends HttpServlet
     {
         if (log.isDebugEnabled())
         {
-            String method = req.getMethod();
-            String url = req.getRequestURI();
-            String query = req.getQueryString() != null ? "?" + req.getQueryString() : "";
-            log.debug("Client disconnected while processing {} {}{}: {}", method, url, query, e.toString());
+            String method = sanitizeForLog(req.getMethod());
+            String url = sanitizeForLog(req.getRequestURI());
+            String query = req.getQueryString() != null ? "?" + redactSensitiveQueryParams(req.getQueryString()) : "";
+            log.debug("Client disconnected while processing {} {}{}: {}", method, url, sanitizeForLog(query), e.toString());
         }
     }
 
@@ -568,31 +576,59 @@ public abstract class RestApiServlet extends HttpServlet
     {
         String method = req.getMethod();
         String url = req.getRequestURI();
-        String ip = req.getRemoteAddr();
+        String ip = resolveLoggedClientIp(req);
         String user = req.getRemoteUser() != null ? req.getRemoteUser() : "anonymous";
-        
-        // if proxy header present, use source ip instead of proxy ip
-        String proxyHeader = req.getHeader("X-Forwarded-For");
-        if (proxyHeader != null)
-        {
-            String[] ips = proxyHeader.split(",");
-            if (ips.length >= 1)
-                ip = ips[0];
-        }
         
         // detect websocket upgrade
         if ("websocket".equalsIgnoreCase(req.getHeader("Upgrade")))
             method += "/Websocket";
         
-        // append decoded request if any
+        // append redacted query string if any
         String query = "";
         if (req.getQueryString() != null)
-            query = "?" + req.getQueryString();
+            query = "?" + redactSensitiveQueryParams(req.getQueryString());
         
         if (error != null)
-            log.error(INTERNAL_ERROR_LOG_MSG, method, url, query, ip, user, error);
+            log.error(INTERNAL_ERROR_LOG_MSG,
+                sanitizeForLog(method), sanitizeForLog(url), sanitizeForLog(query),
+                sanitizeForLog(ip), sanitizeForLog(user), error);
         else
-            log.info(LOG_REQUEST_MSG, method, url, query, ip, user);
+            log.info(LOG_REQUEST_MSG,
+                sanitizeForLog(method), sanitizeForLog(url), sanitizeForLog(query),
+                sanitizeForLog(ip), sanitizeForLog(user));
+    }
+
+
+    static String resolveLoggedClientIp(HttpServletRequest req)
+    {
+        String ip = req.getRemoteAddr();
+        if (Boolean.getBoolean(TRUST_PROXY_HEADERS_PROP))
+        {
+            String proxyHeader = req.getHeader("X-Forwarded-For");
+            if (proxyHeader != null && !proxyHeader.isBlank())
+            {
+                String[] ips = proxyHeader.split(",");
+                if (ips.length >= 1 && !ips[0].isBlank())
+                    ip = ips[0].trim();
+            }
+        }
+        return sanitizeForLog(ip);
+    }
+
+
+    static String redactSensitiveQueryParams(String queryString)
+    {
+        if (queryString == null || queryString.isEmpty())
+            return "";
+        return SENSITIVE_QUERY_PARAM.matcher(queryString).replaceAll("$1$2=[REDACTED]");
+    }
+
+
+    static String sanitizeForLog(String value)
+    {
+        if (value == null)
+            return "";
+        return LOG_CONTROL_CHARS.matcher(value).replaceAll("_");
     }
     
     
