@@ -101,8 +101,22 @@ public class XMLImplFinder
         if (fac == null)
             return;
 
-        setStaxPropertySafely(fac, XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
-        setStaxPropertySafely(fac, XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+        try
+        {
+            fac.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
+        }
+        catch (IllegalArgumentException e)
+        {
+            log.debug("StAX property {} not supported by {}", XMLInputFactory.SUPPORT_DTD, fac.getClass().getName());
+        }
+        try
+        {
+            fac.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+        }
+        catch (IllegalArgumentException e)
+        {
+            log.debug("StAX property {} not supported by {}", XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, fac.getClass().getName());
+        }
         setStaxPropertySafely(fac, XMLConstants.ACCESS_EXTERNAL_DTD, "");
         setStaxPropertySafely(fac, XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
         try
@@ -133,6 +147,7 @@ public class XMLImplFinder
     
     public static void setStaxInputFactory(XMLInputFactory inputFactory)
     {
+        configureSecureStaxInputFactory(inputFactory);
         staxInputFactory = inputFactory;
     }
     

@@ -656,7 +656,7 @@ public abstract class RestApiServlet extends HttpServlet
                     var json =
                         "{\n" +
                         "  \"status\": " + code + ",\n" +
-                        "  \"message\": \"" + msg.replace("\"", "\\\"") + "\"\n" +
+                        "  \"message\": \"" + escapeJsonString(msg) + "\"\n" +
                         "}";
                     resp.getOutputStream().write(json.getBytes());
                 }
@@ -703,8 +703,33 @@ public abstract class RestApiServlet extends HttpServlet
                 break;
                 
             default:
-                sendError(SC_INTERNAL_SERVER_ERROR, e.getMessage(), req, resp);
+                sendError(SC_INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MSG, req, resp);
         }
+    }
+
+    private static String escapeJsonString(String value)
+    {
+        if (value == null)
+            return "";
+        var sb = new StringBuilder(value.length() + 8);
+        for (int i = 0; i < value.length(); i++)
+        {
+            char c = value.charAt(i);
+            switch (c)
+            {
+                case '\\': sb.append("\\\\"); break;
+                case '"': sb.append("\\\""); break;
+                case '\r': sb.append("\\r"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\t': sb.append("\\t"); break;
+                default:
+                    if (c < 0x20)
+                        sb.append(String.format("\\u%04x", (int)c));
+                    else
+                        sb.append(c);
+            }
+        }
+        return sb.toString();
     }
     
     

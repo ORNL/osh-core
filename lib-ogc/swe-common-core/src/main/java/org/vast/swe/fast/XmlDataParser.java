@@ -518,6 +518,8 @@ public class XmlDataParser extends AbstractDataParser {
     public void setInput(InputStream is) throws IOException {
         try {
             XMLInputFactory2 instance = (XMLInputFactory2) XMLInputFactory.newInstance();
+            instance.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+            instance.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
             XMLImplFinder.configureSecureStaxInputFactory(instance);
             this.xmlStreamReader = (XMLStreamReader2) instance.createXMLStreamReader(is);
         } catch (XMLStreamException e) {

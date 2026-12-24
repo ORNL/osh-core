@@ -176,18 +176,18 @@ public class H2Utils
     public static void writeTimeRange(WriteBuffer wbuf, Range<Instant> timeRange)
     {
         // flags (determines presence of range and its bounds)
-        byte flags = 0;
+        int flags = 0;
         if (timeRange == null)
         {
-            wbuf.put(flags);
+            wbuf.put((byte) flags);
             return;
         }
         
         if (timeRange.hasLowerBound())
-            flags += 1;
+            flags |= 1;
         if (timeRange.hasUpperBound())
-            flags += 2;
-        wbuf.put(flags);
+            flags |= 2;
+        wbuf.put((byte) flags);
         
         // lower bound
         if (timeRange.hasLowerBound())
