@@ -53,6 +53,8 @@ public abstract class ResourceBindingXml<K, V> extends ResourceBinding<K, V>
             if (forReading)
             {
                 var factory = XMLImplFinder.getStaxInputFactory();
+                factory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+                factory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
                 var is = new BufferedInputStream(ctx.getInputStream());
                 xmlReader = factory.createXMLStreamReader(is, StandardCharsets.UTF_8.name());
                 xmlWriter = null;

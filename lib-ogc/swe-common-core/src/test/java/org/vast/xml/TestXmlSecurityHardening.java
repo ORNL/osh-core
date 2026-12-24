@@ -216,6 +216,25 @@ public class TestXmlSecurityHardening
     }
 
 
+    @Test
+    public void testSetStaxInputFactoryHardensInjectedFactory()
+    {
+        javax.xml.stream.XMLInputFactory prev = XMLImplFinder.getStaxInputFactory();
+        try
+        {
+            javax.xml.stream.XMLInputFactory custom = javax.xml.stream.XMLInputFactory.newInstance();
+            custom.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, Boolean.TRUE);
+            XMLImplFinder.setStaxInputFactory(custom);
+            assertEquals(Boolean.FALSE, XMLImplFinder.getStaxInputFactory().getProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD));
+            assertEquals(Boolean.FALSE, XMLImplFinder.getStaxInputFactory().getProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES));
+        }
+        finally
+        {
+            XMLImplFinder.setStaxInputFactory(prev);
+        }
+    }
+
+
     private static ByteArrayInputStream toStream(String content)
     {
         return new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8));

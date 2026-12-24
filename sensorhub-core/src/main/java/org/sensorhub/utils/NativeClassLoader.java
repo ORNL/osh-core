@@ -26,6 +26,7 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.net.URLConnection;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -232,10 +233,15 @@ public class NativeClassLoader extends URLClassLoader
     
     private File extractResource(JarURLConnection jarItemConn) throws IOException
     {
-        // prepare temp location
+        // prepare temp location with ZipSlip confinement
         File jarFile = new File(jarItemConn.getJarFile().getName());
         File jarTmpDir = new File(tmpDir, jarFile.getName());
-        File outFile = new File(jarTmpDir, jarItemConn.getJarEntry().getName());
+        String entryName = jarItemConn.getJarEntry().getName();
+        Path jarTmpPath = jarTmpDir.toPath().toAbsolutePath().normalize();
+        Path outPath = jarTmpPath.resolve(entryName).normalize();
+        if (!outPath.startsWith(jarTmpPath))
+            throw new IOException("Rejected unsafe native library JAR entry path: " + entryName);
+        File outFile = outPath.toFile();
         outFile.getParentFile().mkdirs();
         
         // extract to temp location

@@ -123,6 +123,8 @@ public abstract class HrefResolverXML implements HrefResolver
             try (InputStream is = new BufferedInputStream(conn.getInputStream()))
             {
                 XMLInputFactory fac = XMLInputFactory.newInstance();
+                fac.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+                fac.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
                 XMLImplFinder.configureSecureStaxInputFactory(fac);
                 XMLStreamReader reader = fac.createXMLStreamReader(is);
                 try
